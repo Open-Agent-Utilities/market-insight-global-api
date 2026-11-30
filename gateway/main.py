@@ -112,6 +112,21 @@ async def _warm() -> None:
 def ok(data, **meta):
     return {"ok": True, "data": data, "meta": meta or {}}
 
+def _selfserve_ip_guard(request, conn_):
+    """Rate-limit free key minting: 5/day per IP.Best-effort; IP from CF/XFF headers."""
+    ip = (request.headers.get("x-forwarded-for", request.headers.get("cf-connecting-ip", ""))
+          .split(",")[0].strip() or (request.client.host if request.client else "unknown"))
+    day = datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    conn_.execute("""CREATE TABLE IF NOT EXISTS key_ips(day TEXT, ip TEXT, n INT DEFAULT 0,
+                     PRIMARY KEY(day, ip))""")
+    row = conn_.execute("SELECT n FROM key_ips WHERE day=? AND ip=?", (day, ip)).fetchone()
+    if row and row["n"] >= 5:
+        raise HTTPException(429, detail={"error": "too_many_free_keys_from_ip",
+            "retry": "tomorrow", "note": "paid tiers unaffected"})
+    conn_.execute("""INSERT INTO key_ips(day,ip,n) VALUES(?,?,1)
+                     ON CONFLICT(day,ip) DO UPDATE SET n=n+1""", (day, ip))
+    conn_.commit()
+
 
 @app.get("/health")
 async def health():
@@ -283,6 +298,7 @@ _SELF_SERVE_RATE: dict[str, float] = {}
 
 @app.post("/keys/self-serve")
 async def self_serve(request: Request):
+    _selfserve_ip_guard(request, conn() if callable(conn) else conn)
     """Issue a free-tier key to an email address (1/email/24h, in-memory limiter)."""
     import re as _re
     import time as _time
