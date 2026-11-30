@@ -66,15 +66,15 @@ curl -H "Authorization: Bearer mig_YOUR_KEY" \
 
 <div class="card hl"><h3>Builder</h3><div class="price">€19</div><div class="per">per month</div>
 <ul class="feat"><li>50,000 calls / month</li><li>15-minute fresh market data</li><li>Deeper history (240 obs)</li><li>Email support</li></ul>
-<p style="margin-top:12px"><a class="cta" href="STRIPE_LINK_BUILDER">Choose Builder</a></p></div>
+<p style="margin-top:12px"><a class="cta" href="#" onclick="buy('builder');return false">Choose Builder</a></p></div>
 
 <div class="card"><h3>Professional</h3><div class="price">€79</div><div class="per">per month</div>
 <ul class="feat"><li>500,000 calls / month</li><li>5-minute fresh data</li><li>Priority queue</li><li>Custom slices on request</li></ul>
-<p style="margin-top:12px"><a class="cta" href="STRIPE_LINK_PRO">Choose Pro</a></p></div>
+<p style="margin-top:12px"><a class="cta" href="#" onclick="buy('pro');return false">Choose Pro</a></p></div>
 
 <div class="card"><h3>Institutional</h3><div class="price">€499</div><div class="per">per month</div>
 <ul class="feat"><li>Unmetered (fair use)</li><li>Dedicated cache shard</li><li>Custom integrations</li><li>SLA-backed email</li></ul>
-<p style="margin-top:12px"><a class="cta" href="STRIPE_LINK_INST">Talk to us</a></p></div>
+<p style="margin-top:12px"><a class="cta" href="mailto:support@market-insight-global.com?subject=MIG%20Institutional">Talk to us</a></p></div>
 </div>
 
 <h2>Why teams pick us</h2>
@@ -93,5 +93,15 @@ Contact: support@market-insight-global.com · Data derived from public sources (
 © 2026 Open Agents. All rights reserved.
 </footer>
 </main>
+
+<script>
+async function buy(tier){
+  const el=event.target; el.textContent='Redirecting…';
+  const r=await fetch(`/checkout/${tier}`,{method:'POST'});
+  const j=await r.json();
+  if(j.ok&&j.data.checkout_url){location.href=j.data.checkout_url;}
+  else{el.textContent='Try again';alert('Checkout unavailable: '+(j.detail&&(j.detail.error||j.detail.message)||'error'));}
+}
+</script>
 </body>
 </html>

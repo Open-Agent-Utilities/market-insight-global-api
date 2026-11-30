@@ -30,8 +30,25 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 <p>All endpoints require <code>Authorization: Bearer &lt;YOUR_KEY&gt;</code>. Get a free key below.</p>
 
 <h2 id="get-access">Getting a free key</h2>
-<p>Self-serve via email: send any message to <code>keys@market-insight-global.com</code> with the subject
-<code>KEY REQUEST</code> — an automated responder returns a <code>mig_...</code> key within minutes (500 calls/month, no card).</p>
+<p><b>Instant self-serve:</b> enter your email, get a free key on the spot (500 calls/month, no card).</p>
+<div style="display:flex;gap:8px;max-width:520px">
+<input id="ks-email" type="email" placeholder="you@example.com" style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:6px">
+<button onclick="getKey()" id="ks-btn" style="padding:10px 16px;background:#2563eb;color:#fff;border:0;border-radius:6px;cursor:pointer">Get my key</button>
+</div>
+<pre id="ks-result" style="display:none"></pre>
+<script>
+async function getKey(){
+ const b=document.getElementById('ks-btn'); b.disabled=true; b.textContent='Issuing…';
+ const email=document.getElementById('ks-email').value;
+ const r=await fetch('/keys/self-serve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
+ const j=await r.json();
+ const out=document.getElementById('ks-result');
+ out.style.display='block';
+ if(j.ok){out.textContent='Your API key (save it now):\n'+j.data.api_key+'\n\nQuota: '+j.data.quota+' calls/month';}
+ else{out.textContent='Error: '+(j.detail&&(j.detail.message||j.detail.error)||JSON.stringify(j));}
+ b.disabled=false; b.textContent='Get my key';
+}
+</script>
 <div class="note">Keys are issued per email address. One free key per address; re-requesting from the same address reissues the same key.</div>
 
 <h2>Envelopes</h2>
