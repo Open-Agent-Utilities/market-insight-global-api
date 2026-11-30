@@ -113,6 +113,7 @@ def ok(data, **meta):
     return {"ok": True, "data": data, "meta": meta or {}}
 
 def _selfserve_ip_guard(request, conn_):
+    from datetime import datetime, timezone
     """Rate-limit free key minting: 5/day per IP.Best-effort; IP from CF/XFF headers."""
     ip = (request.headers.get("x-forwarded-for", request.headers.get("cf-connecting-ip", ""))
           .split(",")[0].strip() or (request.client.host if request.client else "unknown"))
@@ -298,7 +299,7 @@ _SELF_SERVE_RATE: dict[str, float] = {}
 
 @app.post("/keys/self-serve")
 async def self_serve(request: Request):
-    _selfserve_ip_guard(request, conn() if callable(conn) else conn)
+    _selfserve_ip_guard(request, DB.conn)
     """Issue a free-tier key to an email address (1/email/24h, in-memory limiter)."""
     import re as _re
     import time as _time
