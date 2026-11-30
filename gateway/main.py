@@ -351,7 +351,7 @@ def _require_admin(creds: HTTPBasicCredentials | None):
         )
 
 
-@app.post("/admin/issue")
+@app.post("/admin/issue", include_in_schema=False)
 async def admin_issue(tier: str = "free", label: str = "", email: str = "",
                       creds: HTTPBasicCredentials | None = Depends(security)):
     _require_admin(creds)
@@ -359,10 +359,15 @@ async def admin_issue(tier: str = "free", label: str = "", email: str = "",
     return {"ok": True, "data": {"api_key": key, "tier": tier}}
 
 
-@app.post("/admin/tier")
-async def admin_set_tier(api_key: str, tier: str,
+@app.post("/admin/tier", include_in_schema=False)
+async def admin_set_tier(request: Request,
                          creds: HTTPBasicCredentials | None = Depends(security)):
-    _require_admin(creds)
+    _require_admin(creds)  # 401 before body validation
+    body = await request.json()
+    api_key = body.get("api_key", "")
+    tier = body.get("tier", "")
+    if not api_key or not tier:
+        raise HTTPException(422, detail="api_key and tier required")
     changed = DB.set_tier(api_key, tier)
     if not changed:
         raise HTTPException(404, detail="key not found")
