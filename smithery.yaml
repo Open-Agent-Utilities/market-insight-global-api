@@ -1,0 +1,13 @@
+# Smithery (MCP registry) configuration
+start_command:
+  type: remote
+  url: https://market-insight-global.com
+  config_schema:
+    type: object
+    properties:
+      apiKey:
+        type: string
+        title: API Key
+        description: "MIG API key (free tier available - get one at https://market-insight-global.com/docs-page#get-access)"
+    required:
+      - apiKey
