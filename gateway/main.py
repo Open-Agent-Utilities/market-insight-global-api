@@ -32,6 +32,13 @@ app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
 )
 
+
+# ---- branding ----
+import sys as _sb
+_sb.path.insert(0, "/home/hermes/apps/_shared")
+from branding import mount_brand_routes
+mount_brand_routes(app, 'mig')
+
 DB = MeteringDB()
 data_dir = Path(DB._path).parent
 data_dir.mkdir(parents=True, exist_ok=True)
@@ -362,7 +369,7 @@ async def admin_set_tier(api_key: str, tier: str,
     return {"ok": True, "data": {"tier": tier}}
 
 
-@app.get("/admin/stats")
+@app.get("/admin/stats", include_in_schema=False)
 async def admin_stats(creds: HTTPBasicCredentials | None = Depends(security)):
     _require_admin(creds)
     return {"ok": True, "data": DB.stats()}
@@ -678,6 +685,3 @@ def _smartparse(d):
             try: out[k]=ast.literal_eval(v)
             except Exception: out[k]=v
         else: out[k]=v
-    return out
-
-
