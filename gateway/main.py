@@ -216,6 +216,63 @@ async def mcp_manifest():
 def robots():
     return "User-agent: *\nAllow: /\n"
 
+
+
+from fastapi.responses import RedirectResponse
+
+@app.get("/pay/{tier}")
+async def pay_redirect(tier: str):
+    """Stable short link: creates a fresh Checkout session and 302s to Stripe."""
+    import httpx as _hx
+    spec = TIER_SPECS.get(tier)
+    if not spec:
+        raise HTTPException(404, detail={"error": "unknown_tier"})
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    if not sk:
+        raise HTTPException(503, detail={"error": "billing_unconfigured"})
+    form = {
+        "mode": "subscription",
+        "success_url": "https://market-insight-global.com/thanks",
+        "cancel_url": "https://market-insight-global.com/#pricing",
+        "client_reference_id": tier,
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(spec["amount"]),
+        "line_items[0][price_data][recurring][interval]": "month",
+        "line_items[0][price_data][product_data][name]": spec["name"],
+        "line_items[0][price_data][product_data][description]": spec["description"],
+    }
+    async with _hx.AsyncClient(timeout=30) as cli:
+        r = await cli.post("https://api.stripe.com/v1/checkout/sessions",
+                           data=form, headers={"Authorization": f"Bearer {sk}"})
+    if r.status_code >= 400:
+        raise HTTPException(502, detail={"error": "stripe_error"})
+    return RedirectResponse(r.json()["url"], status_code=303)
+
+
+@app.get("/pay-test", include_in_schema=False)
+async def pay_test_redirect():
+    """0.50 EUR one-shot verification charge (smallest Stripe allows)."""
+    import httpx as _hx
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    form = {
+        "mode": "payment",
+        "client_reference_id": "builder",
+        "success_url": "https://market-insight-global.com/thanks",
+        "cancel_url": "https://market-insight-global.com/#pricing",
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": "50",
+        "line_items[0][price_data][product_data][name]": "MIG Builder — 0.50 EUR verification payment",
+        "line_items[0][price_data][product_data][description]": "Grants a Builder-tier API key on completion",
+    }
+    async with _hx.AsyncClient(timeout=30) as cli:
+        r = await cli.post("https://api.stripe.com/v1/checkout/sessions",
+                           data=form, headers={"Authorization": f"Bearer {sk}"})
+    if r.status_code >= 400:
+        raise HTTPException(502, detail={"error": "stripe_error", "body": r.text[:200]})
+    return RedirectResponse(r.json()["url"], status_code=303)
+
 # ------------------------------------------------------------ self-serve -
 _SELF_SERVE_RATE: dict[str, float] = {}
 
