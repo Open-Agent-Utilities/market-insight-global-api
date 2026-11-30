@@ -1,0 +1,8 @@
+{
+	auto_https off
+}
+
+:8443 {
+	tls /home/hermes/apps/mig/deploy/tls/mig_origin.pem /home/hermes/apps/mig/deploy/tls/mig_origin.key
+	reverse_proxy 127.0.0.1:8801
+}

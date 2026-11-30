@@ -1,0 +1,10 @@
+data/
+*.db
+deploy/tls/
+deploy/tunnel.json
+deploy/stripe_whsec.txt
+gateway.log
+caddy.log
+__pycache__/
+*.pyc
+.env

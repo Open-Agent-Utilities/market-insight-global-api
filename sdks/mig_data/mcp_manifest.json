@@ -1,0 +1,25 @@
+{
+  "name": "mig-financial-data",
+  "description": "Market & macro financial data: FRED series, live quotes, US yield-curve analytics with inversion flags, finance news sentiment gauge. Free tier: 500 calls/mo, no card.",
+  "server": {
+    "transport": "http",
+    "base_url": "https://market-insight-global.com",
+    "auth": {"type": "bearer", "key_env": "MIG_API_KEY", "free_key_signup": "https://market-insight-global.com/docs-page#get-access"}
+  },
+  "tools": [
+    {"name": "mig_macro_series", "method": "GET", "path": "/v1/macro/series",
+     "params": {"dataset": "CPI|RATE|GDP|UNEMPLOYMENT", "limit": "int<=240"},
+     "description": "Historical macro observations (FRED)"},
+    {"name": "mig_market_snapshot", "method": "GET", "path": "/v1/markets/snapshot",
+     "params": {"symbols": "comma separated tickers (max 12)"},
+     "description": "Latest normalized prices + daily change"},
+    {"name": "mig_yield_curve", "method": "GET", "path": "/v1/analytics/yield-curve",
+     "params": {"country": "US"},
+     "description": "Treasury curve tenors + flat/inverted flags"},
+    {"name": "mig_news_sentiment", "method": "GET", "path": "/v1/news/sentiment",
+     "params": {"hours": "1..168"},
+     "description": "Headlines lexicon-scored + aggregate gauge"}
+  ],
+  "tiers": {"free": {"calls": 500}, "builder": {"price_eur": 19, "calls": 50000},
+            "pro": {"price_eur": 79, "calls": 500000}}
+}

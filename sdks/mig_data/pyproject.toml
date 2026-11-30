@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mig-data"
+version = "1.0.0"
+description = "Python client for Market Insight Global financial data APIs (macro, quotes, yield curves, news sentiment)"
+readme = "README.md"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+authors = [{name = "Open Agents"}]
+dependencies = ["httpx>=0.24"]
+
+[project.urls]
+Homepage = "https://market-insight-global.com"
+Documentation = "https://market-insight-global.com/docs-page"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["mig_data*"]

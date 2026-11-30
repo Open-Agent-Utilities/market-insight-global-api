@@ -1,0 +1,86 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>API Reference — Market Insight Global</title>
+<style>
+:root{--ink:#1c2430;--accent:#2563eb;--line:#e5e9f0}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:15px/1.65 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:#fafbfd}
+.wrap{max-width:860px;margin:0 auto;padding:24px}
+header{border-bottom:1px solid var(--line);padding:16px 0;display:flex;justify-content:space-between}
+h1{margin:32px 0 8px;font-size:28px;letter-spacing:-.02em}
+h2{margin:32px 0 8px;font-size:20px}
+p{margin:8px 0}
+pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+code{background:#eef2f7;padding:2px 5px;border-radius:4px}
+.note{background:#fef9c3;border-left:3px solid #eab308;padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0;font-size:14px}
+.method{display:inline-block;font-weight:700;font-size:12px;background:#dcfce7;color:#166534;padding:2px 8px;border-radius:4px;margin-right:6px}
+footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b7280;font-size:13px}
+</style>
+</head>
+<body><div class="wrap">
+<header><b>MIG API Reference</b><a href="/">← home</a></header>
+
+<h1>Quickstart</h1>
+<p>Base URL: <code>https://market-insight-global.com</code></p>
+<p>All endpoints require <code>Authorization: Bearer &lt;YOUR_KEY&gt;</code>. Get a free key below.</p>
+
+<h2 id="get-access">Getting a free key</h2>
+<p>Self-serve via email: send any message to <code>keys@market-insight-global.com</code> with the subject
+<code>KEY REQUEST</code> — an automated responder returns a <code>mig_...</code> key within minutes (500 calls/month, no card).</p>
+<div class="note">Keys are issued per email address. One free key per address; re-requesting from the same address reissues the same key.</div>
+
+<h2>Envelopes</h2>
+<pre>
+{
+  "ok": true,
+  "data": { ...endpoint-specific... },
+  "meta": { "freshness_hours": 24 }
+}
+</pre>
+<p>Errors return HTTP 4xx/5xx with <code>{"detail": {...}}</code>, including
+<code>error</code>, <code>message</code>, and when relevant <code>upgrade_options</code>
+(machine-readable, safe to consume programmatically).</p>
+
+<h2>Rate limiting</h2>
+<table>
+<tr><th>Tier</th><th>Monthly quota</th><th>Freshness</th><th>Symbols/req</th></tr>
+<tr><td>Free</td><td>500</td><td>24h</td><td>3</td></tr>
+<tr><td>Builder</td><td>50,000</td><td>15 min</td><td>12</td></tr>
+<tr><td>Pro</td><td>500,000</td><td>5 min</td><td>12</td></tr>
+<tr><td>Institutional</td><td>Unmetered*</td><td>5 min</td><td>12</td></tr>
+</table>
+<p>*fair use. Response headers <code>X-QuotaRemaining</code> and <code>X-MIG-Tier</code> accompany every metered response.</p>
+
+<h2>Endpoints</h2>
+<p><span class="method">GET</span> <b>/v1/macro/series</b> — Parameters: <code>dataset</code> (CPI | RATE | GDP | UNEMPLOYMENT), <code>limit</code> (max 24 on free, 240 on paid). Sourced from FRED (Federal Reserve Economic Data).</p>
+<p><span class="method">GET</span> <b>/v1/markets/snapshot</b> — Parameter: <code>symbols</code> (comma-separated, max 3 free / 12 paid). Quotes from public Yahoo Finance data, normalized envelope.</p>
+<p><span class="method">GET</span> <b>/v1/analytics/yield-curve</b> — Parameter: <code>country</code> (US implemented). Returns tenor points + <code>flags.flat_within_10bps</code> and <code>flags.inverted_3m_vs_long</code>.</p>
+<p><span class="method">GET</span> <b>/v1/news/sentiment</b> — Parameters: <code>hours</code> (max 168). Headlines from finance RSS feeds; lexicon-scored; returns aggregate gauge + top items.</p>
+
+<h2>Python SDK</h2>
+<pre>
+pip install mig-data
+
+from mig_data import MIGClient
+client = MIGClient(api_key="mig_YOUR_KEY")
+curve = client.yield_curve(country="US")
+print(curve.flags)
+</pre>
+<p>Async variant: <code>from mig_data import AsyncMIGClient</code>.
+MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for agent autodiscovery.</p>
+
+<h2>Payments</h2>
+<p>Upgrades happen through Stripe Checkout; on webhook receipt your existing key's tier is raised automatically
+(same key, new limits) — no key rotation needed.</p>
+
+<footer>
+Market Insight Global · operated by Open Agents · support@market-insight-global.com<br>
+Data sourced from public feeds (FRED, Yahoo Finance, RSS publishers). Not investment advice.
+</footer>
+</div></body>
+</html>

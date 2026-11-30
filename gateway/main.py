@@ -1,0 +1,379 @@
+"""FastAPI gateway — Metered Market & Macro Data API.
+
+Envelope: every response is {"ok": bool, "data": ..., "meta": {...}}.
+Auth: Authorization: Bearer mig_xxx. Quotas per calendar month, per tier.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from fastapi import Depends, FastAPI, Header, HTTPException, Request
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
+
+from adapters import public_data as pd
+from metering import TIERS, MeteringDB
+
+ADMIN_USER = os.environ.get("MIG_ADMIN_USER", "migadmin")
+ADMIN_PASS = os.environ.get("MIG_ADMIN_PASS", "changeme-admin-pass")
+ISSUE_SECRET = os.environ.get("MIG_ISSUE_SECRET", ADMIN_PASS)
+
+app = FastAPI(title="Market Insight Global — Data API", version="1.0.0")
+app.add_middleware(
+    CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+)
+
+DB = MeteringDB()
+data_dir = Path(DB._path).parent
+data_dir.mkdir(parents=True, exist_ok=True)
+
+
+async def auth(
+    authorization: str | None = Header(default=None),
+) -> tuple[object, str]:
+    if not authorization or not authorization.lower().startswith("bearer "):
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "error": "missing_api_key",
+                "message": "Provide 'Authorization: Bearer mig_...' header.",
+                "get_free_key_url": "https://market-insight-global.com/#get-access",
+                "docs_url": "https://market-insight-global.com/docs",
+            },
+        )
+    raw = authorization.split(None, 1)[1].strip()
+    row = DB.lookup(raw)
+    if row is None:
+        raise HTTPException(
+            401,
+            detail={
+                "error": "invalid_api_key",
+                "message": "Unknown API key.",
+                "get_free_key_url": "https://market-insight-global.com/#get-access",
+            },
+        )
+    if not row["active"]:
+        raise HTTPException(
+            403,
+            detail={
+                "error": "key_disabled",
+                "message": "Key disabled. Contact support or re-register.",
+                "contact": "support@market-insight-global.com",
+            },
+        )
+    remaining = DB.remaining(row["tier"], row["key_hash"])
+    if remaining <= 0:
+        tier_meta = TIERS[row["tier"]]
+        upgrade = {
+            "error": "quota_exceeded",
+            "message": f"Monthly quota exhausted for tier '{row['tier']}'",
+            "used": DB.usage(row["key_hash"]),
+            "quota": tier_meta["monthly_quota"],
+            "upgrade_options": [
+                {"tier": t, "price_eur": m["price_eur"], "quota": m["monthly_quota"],
+                 "checkout_url": f"https://buy.stripe.com/test_{t}"}
+                for t, m in TIERS.items() if m["price_eur"] > 0
+            ],
+            "resets_on": "1st of next month (UTC)",
+        }
+        return JSONResponse(status_code=429, content=upgrade)
+    return row, remaining
+
+
+@app.middleware("http")
+async def meter(request: Request, call_next):
+    response = await call_next(request)
+    key_row = getattr(request.state, "mig_key", None)
+    if key_row is not None:
+        DB.increment(key_row["key_hash"])
+        response.headers["X-QuotaRemaining"] = str(max(0, DB.remaining(key_row["tier"], key_row["key_hash"]) - 1))
+        response.headers["X-MIG-Tier"] = key_row["tier"]
+    return response
+
+
+# ------------------------------------------------------------ lifecycle --
+@app.on_event("startup")
+async def _warm() -> None:
+    async def _noop():
+        return []
+    asyncio.create_task(pd.cached("rss-all", 1800, _noop))
+
+
+# ------------------------------------------------------------- endpoints -
+def ok(data, **meta):
+    return {"ok": True, "data": data, "meta": meta or {}}
+
+
+@app.get("/health")
+async def health():
+    return {"ok": True, "data": {"status": "up", "version": app.version}}
+
+
+@app.get("/v1/macro/series")
+async def macro(request: Request, dataset: str = "CPI", limit: int = 24,
+                authpair: tuple = Depends(auth)):
+    row, remaining = authpair
+    request.state.mig_key = row
+    tier_row = TIERS[row["tier"]]
+    limit = min(limit, 24 if row["tier"] == "free" else 240)
+    data = await pd.macro_series(dataset, limit)
+    if "error" in data:
+        raise HTTPException(400, detail=data["error"])
+    return ok(data, freshness_hours=24 if row["tier"] == "free" else tier_row["max_freshness_min"] / 60)
+
+
+@app.get("/v1/markets/snapshot")
+async def markets(request: Request, symbols: str = "SPY,QQQ,BTC-EUR",
+                  authpair: tuple = Depends(auth)):
+    row, remaining = authpair
+    request.state.mig_key = row
+    syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:12 if row["tier"] != "free" else 3]
+    data = await pd.market_snapshot(syms)
+    return ok(data)
+
+
+@app.get("/v1/analytics/yield-curve")
+async def curve(request: Request, country: str = "US", authpair: tuple = Depends(auth)):
+    row, remaining = authpair
+    request.state.mig_key = row
+    data = await pd.yield_curve(country)
+    if "error" in data:
+        raise HTTPException(400, detail=data["error"])
+    return ok(data)
+
+
+@app.get("/v1/news/sentiment")
+async def news(request: Request, hours: int = 24, authpair: tuple = Depends(auth)):
+    row, remaining = authpair
+    request.state.mig_key = row
+    hours = min(hours, 168)
+    data = await pd.news_sentiment(hours=hours)
+    return ok(data, items_visible=len(data.get("items", [])))
+
+
+
+# ------------------------------------------------------------- checkout -
+TIER_SPECS = {
+    "builder": {"amount": 1900, "name": "MIG Builder",
+                "description": "50,000 API calls per month, 15-min fresh data"},
+    "pro": {"amount": 7900, "name": "MIG Professional",
+            "description": "500,000 API calls per month, 5-min fresh data"},
+    "institutional": {"amount": 49900, "name": "MIG Institutional",
+                      "description": "Unmetered fair-use API access, priority queue"},
+}
+
+
+@app.post("/checkout/{tier}")
+async def checkout(tier: str):
+    """Create a Stripe Checkout subscription session. Machine-readable reply."""
+    import httpx as _hx
+    spec = TIER_SPECS.get(tier)
+    if not spec:
+        raise HTTPException(404, detail={"error": "unknown_tier",
+                                          "valid_tiers": list(TIER_SPECS)})
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    if not sk:
+        raise HTTPException(503, detail={"error": "billing_unconfigured"})
+    form = {
+        "mode": "subscription",
+        "success_url": "https://market-insight-global.com/thanks",
+        "cancel_url": "https://market-insight-global.com/#pricing",
+        "client_reference_id": tier,
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(spec["amount"]),
+        "line_items[0][price_data][recurring][interval]": "month",
+        "line_items[0][price_data][product_data][name]": spec["name"],
+        "line_items[0][price_data][product_data][description]": spec["description"],
+    }
+    async with _hx.AsyncClient(timeout=30) as cli:
+        r = await cli.post("https://api.stripe.com/v1/checkout/sessions",
+                           data=form, headers={"Authorization": f"Bearer {sk}"})
+    if r.status_code >= 400:
+        raise HTTPException(502, detail={"error": "stripe_error", "body": r.text[:200]})
+    sess = r.json()
+    return {"ok": True, "data": {"session_id": sess["id"], "checkout_url": sess["url"],
+                                  "tier": tier, "price_eur": spec["amount"]/100}}
+
+
+# ------------------------------------------------------------ self-serve -
+_SELF_SERVE_RATE: dict[str, float] = {}
+
+
+@app.post("/keys/self-serve")
+async def self_serve(request: Request):
+    """Issue a free-tier key to an email address (1/email/24h, in-memory limiter)."""
+    import re as _re
+    import time as _time
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    email = (body.get("email") or "").strip().lower()
+    if not _re.match(r"^[^@\s]+@[^@\s]+\.[^@\s]+$", email):
+        raise HTTPException(400, detail={"error": "invalid_email"})
+    now = _time.time()
+    if now - _SELF_SERVE_RATE.get(email, 0) < 86400:
+        raise HTTPException(429, detail={
+            "error": "rate_limited",
+            "message": "A free key was already issued to this email recently.",
+            "retry_after_hours": round((86400 - (now - _SELF_SERVE_RATE[email])) / 3600, 1),
+        })
+    _SELF_SERVE_RATE[email] = now
+    key = DB.issue_key(tier="free", label=f"self-serve:{email}", email=email)
+    DB.record_invoice(source="comp", external_id=f"free:{email}", tier="free", email=email, payload={})
+    return {"ok": True, "data": {
+        "api_key": key, "tier": "free",
+        "quota": TIERS["free"]["monthly_quota"],
+        "docs": "https://market-insight-global.com/docs-page",
+    }}
+
+
+# --------------------------------------------------------------- admin ---
+from fastapi.security import HTTPBasic, HTTPBasicCredentials
+
+security = HTTPBasic(auto_error=False)
+
+
+def _require_admin(creds: HTTPBasicCredentials | None):
+    if creds is None or not (
+        creds.username == ADMIN_USER and creds.password == ADMIN_PASS
+    ):
+        raise HTTPException(
+            401,
+            detail={"error": "admin_auth_required"},
+            headers={"WWW-Authenticate": "Basic realm=mig-admin"},
+        )
+
+
+@app.post("/admin/issue")
+async def admin_issue(tier: str = "free", label: str = "", email: str = "",
+                      creds: HTTPBasicCredentials | None = Depends(security)):
+    _require_admin(creds)
+    key = DB.issue_key(tier=tier, label=label, email=email)
+    return {"ok": True, "data": {"api_key": key, "tier": tier}}
+
+
+@app.post("/admin/tier")
+async def admin_set_tier(api_key: str, tier: str,
+                         creds: HTTPBasicCredentials | None = Depends(security)):
+    _require_admin(creds)
+    changed = DB.set_tier(api_key, tier)
+    if not changed:
+        raise HTTPException(404, detail="key not found")
+    return {"ok": True, "data": {"tier": tier}}
+
+
+@app.get("/admin/stats")
+async def admin_stats(creds: HTTPBasicCredentials | None = Depends(security)):
+    _require_admin(creds)
+    return {"ok": True, "data": DB.stats()}
+
+
+# Stripe webhook (signature-checked when STRIPE_WEBHOOK_SECRET is set)
+@app.post("/webhooks/stripe")
+async def stripe_webhook(request: Request):
+    import hashlib
+    import hmac as _hmac
+
+    payload = await request.body()
+    sig = request.headers.get("Stripe-Signature", "")
+    secret = os.environ.get("STRIPE_WEBHOOK_SECRET", "")
+    if secret and sig:
+        expected_parts = dict(
+            piece.split("=", 1) for piece in sig.split(",") if "=" in piece
+        )
+        ts = expected_parts.get("t", "")
+        v1 = expected_parts.get("v1", "")
+        signed = f"{ts}.{payload.decode()}".encode()
+        calc = _hmac.new(secret.encode(), signed, hashlib.sha256).hexdigest()
+        if not _hmac.compare_digest(calc, v1):
+            return JSONResponse(status_code=400, content={"ok": False, "error": "bad_signature"})
+    try:
+        event = json.loads(payload)
+    except Exception:
+        return JSONResponse(status_code=400, content={"ok": False, "error": "bad_json"})
+
+    etype = event.get("type", "")
+    obj = (event.get("data") or {}).get("object") or {}
+
+    if etype in ("checkout.session.completed", "payment_intent.succeeded",
+                  "checkout.session.async_payment_succeeded"):
+        ext_id = obj.get("id", "")
+        if DB.invoice_seen(ext_id):
+            return {"ok": True, "data": {"duplicate": True}}
+        cust_email = (obj.get("customer_details") or {}).get("email", "")
+        tier = obj.get("client_reference_id") or "builder"
+        if tier not in TIERS:
+            tier = "builder"
+        new_key = DB.issue_key(tier=tier, label=f"stripe:{ext_id}", email=cust_email)
+        DB.record_invoice(source="stripe", external_id=ext_id, tier=tier,
+                          email=cust_email, payload={**obj, "_issued_key": new_key})
+        print(f"[billing] PAID {tier} by {cust_email} — key issued", flush=True)
+        return {"ok": True, "data": {"issued_key_prefix": new_key[:8], "tier": tier}}
+
+    return {"ok": True, "data": {"ignored": etype}}
+
+
+# Serve the marketing site
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+
+
+@app.get("/", response_class=HTMLResponse)
+async def home():
+    return (STATIC_DIR / "templates" / "home.html").read_text()
+
+
+@app.get("/docs-page", response_class=HTMLResponse)
+async def docs_page():
+    return (STATIC_DIR / "templates" / "docs.html").read_text()
+
+
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/thanks", response_class=HTMLResponse)
+async def thanks(session_id: str = ""):
+    """Post-purchase landing. Poll Stripe for session completion, show issued key."""
+    if not session_id:
+        return "<h2>Thanks for your order!</h2><p>We are generating your API key. Refresh in a minute, or email support@market-insight-global.com with your payment email.</p>"
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    import httpx as _hx
+    async with _hx.AsyncClient(timeout=30) as cli:
+        r = await cli.get(f"https://api.stripe.com/v1/checkout/sessions/{session_id}",
+                          headers={"Authorization": f"Bearer {sk}"})
+    if r.status_code != 200:
+        return "<h2>Order received.</h2><p>Key provisioning in progress — refresh shortly.</p>"
+    sess = r.json()
+    if sess.get("payment_status") != "paid":
+        return ("<h2>Almost there.</h2><p>Your payment hasn't finalized yet. "
+                "Refresh this page in a minute.</p>")
+    email = (sess.get("customer_details") or {}).get("email", "")
+    # find previously issued key for this session
+    with DB._lock, DB.conn as c:
+        row = c.execute("SELECT payload_json FROM invoices WHERE external_id=?",
+                        (session_id,)).fetchone()
+    if not row:
+        return "<h2>Processing…</h2><p>Please refresh in a moment.</p>"
+    import json as _json
+    payload = _json.loads(row["payload_json"])
+    # recompute what handler issued: reissue deterministic? simplest: if key exists in payload
+    new_key = payload.get("_issued_key")
+    if not new_key:
+        tier = sess.get("client_reference_id") or "builder"
+        new_key = DB.issue_key(tier=tier, label=f"stripe:{session_id}", email=email)
+        # persist into invoice payload for idempotence
+        with DB._lock, DB.conn as c:
+            c.execute("UPDATE invoices SET payload_json=? WHERE external_id=?",
+                      (_json.dumps({**payload, "_issued_key": new_key}), session_id))
+    import html as _h
+    return (f"<h2>You're in! 🎉</h2><p>Tier: <b>{_h.escape(sess.get('client_reference_id','builder'))}</b></p>"
+            f"<p>Your API key:</p><pre style='font-size:18px'>{_h.escape(new_key)}</pre>"
+            "<p>Docs: <a href='/docs-page'>market-insight-global.com/docs-page</a></p>")

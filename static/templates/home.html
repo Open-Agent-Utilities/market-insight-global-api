@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Insight Global — Financial Data APIs for Engineers</title>
+<meta name="description" content="Metered financial data APIs: macro series, market snapshots, yield-curve analytics and news sentiment. Free tier, no credit card. Built for automated workflows.">
+<style>
+:root{--ink:#1c2430;--accent:#2563eb;--bg:#fafbfd;--card:#ffffff;--line:#e5e9f0;}
+*{box-sizing:border-box;margin:0;padding:0}
+body{font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--bg);}
+.wrap{max-width:1080px;margin:0 auto;padding:24px}
+header{border-bottom:1px solid var(--line);padding:18px 0}
+.logo{font-weight:700;font-size:20px;letter-spacing:-.02em}
+nav a{margin-left:24px;color:var(--accent);text-decoration:none;font-size:14px}
+h1{font-size:34px;letter-spacing:-.03em;margin:40px 0 12px;line-height:1.2}
+.sub{color:#4b5563;font-size:18px;max-width:640px}
+.cta{display:inline-block;background:var(--accent);color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;margin-top:24px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:48px 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
+.card h3{font-size:15px;margin-bottom:8px}
+.price{font-size:28px;font-weight:700;margin:8px 0}
+.per{color:#6b7280;font-size:13px}
+ul.feat{list-style:none;margin-top:12px;font-size:14px}
+ul.feat li{padding:3px 0;border-top:1px dashed var(--line)}
+.hl{outline:2px solid var(--accent)}
+pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
+table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+h2{margin:40px 0 12px;font-size:24px;letter-spacing:-.02em}
+footer{border-top:1px solid var(--line);margin-top:56px;padding:20px 0;color:#6b7280;font-size:13px}
+code{background:#eef2f7;padding:2px 5px;border-radius:4px;font-size:.9em}
+.badge{display:inline-block;background:#e0f2fe;color:#0369a1;font-size:12px;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
+</style>
+</head>
+<body>
+<header><div class="wrap" style="display:flex;align-items:center;justify-content:space-between">
+<div class="logo">Market&nbsp;Insight&nbsp;Global</div>
+<nav><a href="#pricing">Pricing</a><a href="/docs-page">Docs</a><a href="mailto:support@market-insight-global.com">Contact</a></nav>
+</div></header>
+
+<main class="wrap">
+<h1>Financial data APIs, priced for builders.</h1>
+<p class="sub">Macro series, market snapshots, yield-curve analytics and news sentiment —
+served over a clean JSON API. Free tier includes 500 calls/month, no credit card required.</p>
+<p><a class="cta" href="/docs-page#get-access">Get a free API key</a>&nbsp;&nbsp;<span class="badge">no card needed</span></p>
+
+<h2>Endpoints</h2>
+<table>
+<tr><th>Endpoint</th><th>Returns</th></tr>
+<tr><td><code>GET /v1/macro/series?dataset=CPI</code></td><td>CPI, Fed Funds Rate, GDP, unemployment — FRED-sourced histories</td></tr>
+<tr><td><code>GET /v1/markets/snapshot?symbols=SPY</code></td><td>Normalized quotes + daily change for equities, ETFs, crypto pairs</td></tr>
+<tr><td><code>GET /v1/analytics/yield-curve?country=US</code></td><td>Tenor curve with flat/inverted flags</td></tr>
+<tr><td><code>GET /v1/news/sentiment?hours=24</code></td><td>Finance headlines scored for tone, with aggregate gauge</td></tr>
+</table>
+
+<pre>
+curl -H "Authorization: Bearer mig_YOUR_KEY" \
+  "https://market-insight-global.com/v1/analytics/yield-curve?country=US"
+</pre>
+
+<h2 id="pricing">Pricing</h2>
+<div class="grid">
+<div class="card"><h3>Free</h3><div class="price">€0</div><div class="per">forever</div>
+<ul class="feat"><li>500 calls / month</li><li>All endpoints</li><li>24h cached data</li><li>Community support</li></ul></div>
+
+<div class="card hl"><h3>Builder</h3><div class="price">€19</div><div class="per">per month</div>
+<ul class="feat"><li>50,000 calls / month</li><li>15-minute fresh market data</li><li>Deeper history (240 obs)</li><li>Email support</li></ul>
+<p style="margin-top:12px"><a class="cta" href="STRIPE_LINK_BUILDER">Choose Builder</a></p></div>
+
+<div class="card"><h3>Professional</h3><div class="price">€79</div><div class="per">per month</div>
+<ul class="feat"><li>500,000 calls / month</li><li>5-minute fresh data</li><li>Priority queue</li><li>Custom slices on request</li></ul>
+<p style="margin-top:12px"><a class="cta" href="STRIPE_LINK_PRO">Choose Pro</a></p></div>
+
+<div class="card"><h3>Institutional</h3><div class="price">€499</div><div class="per">per month</div>
+<ul class="feat"><li>Unmetered (fair use)</li><li>Dedicated cache shard</li><li>Custom integrations</li><li>SLA-backed email</li></ul>
+<p style="margin-top:12px"><a class="cta" href="STRIPE_LINK_INST">Talk to us</a></p></div>
+</div>
+
+<h2>Why teams pick us</h2>
+<table>
+<tr><th></th><th>MIG</th><th>Bloomberg-class terminals</th><th>Enterprise data vendors</th></tr>
+<tr><td>Time to first call</td><td>under 2 minutes</td><td>weeks of onboarding</td><td>scheduled demos, sales calls</td></tr>
+<tr><td>Entry price</td><td>free</td><td>$2,000+/mo</td><td>$500+/mo</td></tr>
+<tr><td>Cancellation</td><td>self-serve, one click</td><td>annual contract</td><td>negotiated</td></tr>
+<tr><td>Audit-friendly JSON envelopes</td><td>yes</td><td>vendor-specific</td><td>XML-heavy</td></tr>
+</table>
+
+<footer>
+Market Insight Global · operated by Open Agents · Aveiro District, Portugal<br>
+Independent data service. We are not affiliated with any exchange or government statistical office.<br>
+Contact: support@market-insight-global.com · Data derived from public sources (FRED, Yahoo Finance, RSS). Verify before trading decisions.<br>
+© 2026 Open Agents. All rights reserved.
+</footer>
+</main>
+</body>
+</html>
