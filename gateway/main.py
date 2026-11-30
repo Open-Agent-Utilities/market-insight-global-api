@@ -239,8 +239,6 @@ async def mcp_manifest():
     return JSONResponse(content=json.loads(mf.read_text()))
 
 
-@app.get("/robots.txt", response_class=PlainTextResponse)
-def robots():
     return "User-agent: *\nAllow: /\n"
 
 
@@ -702,4 +700,9 @@ def _glama_json():
 @app.get("/.well-known/mcp-registry-auth", include_in_schema=False)
 def _registry_auth():
     return Response(content=_REGISTRY_AUTH + "\n", media_type="text/plain")
+# ---- SEO: sitemap.xml + robots.txt (shared module) ----
+import sys as _sse
+_sse.path.insert(0, "/home/hermes/apps/_shared")
+from seo import mount_seo_routes as _msr, audit_pages as _audp
+_SEO_INFO = _msr(app, 'mig')
 
