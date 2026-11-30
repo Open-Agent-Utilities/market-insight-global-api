@@ -427,6 +427,20 @@ async def stripe_webhook(request: Request):
     if etype in ("checkout.session.completed", "payment_intent.succeeded",
                   "checkout.session.async_payment_succeeded"):
         ext_id = obj.get("id", "")
+        # A Checkout payment fires BOTH checkout.session.completed AND payment_intent.succeeded.
+        # Issue keys ONLY from checkout.session.* to avoid double-issuance; PI events are
+        # recorded as receipts referencing the already-issued key (dedupe by amount+time).
+        if etype == "payment_intent.succeeded":
+            # receipt only: skip if any checkout.session invoice within last 10 minutes
+            with DB._lock, DB.conn as c:
+                recent = c.execute(
+                    "SELECT COUNT(*) c FROM invoices WHERE source='stripe' "
+                    "AND external_id LIKE 'cs_%' AND created_utc >= datetime('now','-10 minutes')"
+                ).fetchone()["c"]
+            if recent:
+                DB.record_invoice(source="stripe", external_id=ext_id,
+                                  tier="(receipt)", email="", payload=obj)
+                return {"ok": True, "data": {"receipt_only": True}}
         if DB.invoice_seen(ext_id):
             return {"ok": True, "data": {"duplicate": True}}
         cust_email = (obj.get("customer_details") or {}).get("email", "")
