@@ -185,7 +185,7 @@ TIER_SPECS = {
     "institutional": {"amount": 49900, "name": "MIG Institutional",
                       "description": "Unmetered fair-use API access, priority queue"},
     "bundle": {"amount": 13500, "name": "Open Agents Infrastructure Bundle",
-               "description": "MIG Pro + DropRadar Desk + BreachWatch Shield + EdgeScope SOC — all four APIs"},
+               "description": "MIG + DropRadar + BreachWatch + EdgeScope + OnChainWatch + RegistryLens — all six APIs"},
 }
 
 
@@ -517,7 +517,7 @@ async def checkout_bundle():
         "line_items[0][price_data][unit_amount]": str(bundle_price),
         "line_items[0][price_data][recurring][interval]": "month",
         "line_items[0][price_data][product_data][name]": "Open Agents Infrastructure Bundle",
-        "line_items[0][price_data][product_data][description]": "MIG Pro + DropRadar Desk + BreachWatch Shield + EdgeScope SOC — all four APIs",
+        "line_items[0][price_data][product_data][description]": "MIG + DropRadar + BreachWatch + EdgeScope + OnChainWatch + RegistryLens — all six APIs",
     }
     async with _hx.AsyncClient(timeout=30) as cli:
         r = await cli.post("https://api.stripe.com/v1/checkout/sessions", data=form,
