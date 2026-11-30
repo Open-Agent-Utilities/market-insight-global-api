@@ -15,7 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import HTMLResponse, JSONResponse
+from fastapi.responses import HTMLResponse, JSONResponse, PlainTextResponse
 from fastapi.staticfiles import StaticFiles
 
 from adapters import public_data as pd
@@ -203,6 +203,19 @@ async def checkout(tier: str):
                                   "tier": tier, "price_eur": spec["amount"]/100}}
 
 
+
+
+@app.get("/.well-known/mcp-manifest.json")
+async def mcp_manifest():
+    import pathlib
+    mf = pathlib.Path(__file__).resolve().parents[1] / "sdks" / "mig_data" / "mcp_manifest.json"
+    return JSONResponse(content=json.loads(mf.read_text()))
+
+
+@app.get("/robots.txt", response_class=PlainTextResponse)
+def robots():
+    return "User-agent: *\nAllow: /\n"
+
 # ------------------------------------------------------------ self-serve -
 _SELF_SERVE_RATE: dict[str, float] = {}
 
@@ -326,8 +339,13 @@ async def stripe_webhook(request: Request):
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 
 
-@app.get("/", response_class=HTMLResponse)
-async def home():
+
+
+@app.get("/", response_class=HTMLResponse, include_in_schema=False)
+async def home_router(request: Request):
+    host = (request.headers.get("host") or "").split(":")[0]
+    if "py-lib" in host:
+        return (STATIC_DIR / "templates" / "docs.html").read_text()
     return (STATIC_DIR / "templates" / "home.html").read_text()
 
 
