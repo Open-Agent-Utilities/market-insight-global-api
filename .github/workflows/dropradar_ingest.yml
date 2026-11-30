@@ -1,0 +1,79 @@
+name: dropradar-ingest
+on:
+  schedule:
+    - cron: "0 */4 * * *"    # every 4h from GitHub's rotating IPs
+  workflow_dispatch:
+    inputs:
+      keywords:
+        description: comma-separated niches
+        default: "health,coffee,water,sleep,nursing,dna,driving,pension,energy,coin"
+jobs:
+  ingest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install requests beautifulsoup4
+      - name: Run ingest & push results back
+        env:
+          EDNET_USER: ${{ secrets.EDNET_USER }}
+          EDNET_PASS: ${{ secrets.EDNET_PASS }}
+          DROPRADAR_CALLBACK: ${{ secrets.DROPRADAR_CALLBACK }}
+          DROPRADAR_INGEST_TOKEN: ${{ secrets.DROPRADAR_INGEST_TOKEN }}
+        run: |
+          python - <<'PY'
+          import json, os, urllib.request, urllib.parse, http.cookiejar, re, time
+          user=os.environ["EDNET_USER"]; pwd=os.environ["EDNET_PASS"]
+          cb=os.environ["DROPRADAR_CALLBACK"]; tok=os.environ["DROPRADAR_INGEST_TOKEN"]
+          cj=http.cookiejar.CookieJar()
+          op=urllib.request.build_opener(urllib.request.HTTPCookieProcessor(cj))
+          UA={"User-Agent":"Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/120"}
+          data=urllib.parse.urlencode({"login":user,"password":pwd,"rememberme":"1"}).encode()
+          r=op.open(urllib.request.Request("https://www.expireddomains.net/logincheck/",data=data,
+              headers={**UA,"Content-Type":"application/x-www-form-urlencoded",
+                       "Referer":"https://www.expireddomains.net/login/"}),timeout=60)
+          url=r.geturl()
+          if "/emailauth/" in url:
+              print("MFA_BLOCKED: needs fresh code from owner. Skipping run."); exit(0)
+          if "/login/?error" in url:
+              print("LOGIN_FAILED: bad creds."); exit(1)
+          ck="; ".join(f"{c.name}={c.value}" for c in cj)
+          H={"User-Agent":UA["User-Agent"],"Cookie":ck,
+             "Content-Type":"application/x-www-form-urlencoded",
+             "Referer":"https://member.expireddomains.net/domains/combinedexpired/"}
+          all_drops=[]
+          for kw in os.environ.get("KEYWORDS","health,coffee,water,sleep,nursing,dna,driving,pension,energy,coin").split(","):
+              body=urllib.parse.urlencode({"fdomainand":kw.strip(),"flimit":60,"fbl":20,"o":2}).encode()
+              try:
+                  h=op.open(urllib.request.Request("https://member.expireddomains.net/domains/combinedexpired/",
+                      data=body,headers=H),timeout=90).read().decode()
+                  found=re.findall(r'<td class="field_domain"><a href="/goto/[^"]+"[^>]*title="([^"]+)"',h)
+                  all_drops.extend([(d,kw.strip()) for d in found])
+                  time.sleep(2)
+              except Exception as e: print("pull err",kw,e)
+          # dedupe, DNS-death-test quickly
+          import socket
+          from concurrent.futures import ThreadPoolExecutor
+          seen=set()
+          for d,kw in all_drops:
+              if d in seen: continue
+              seen.add(d)
+          def dead(dd):
+              try: socket.getaddrinfo(dd,80); return False
+              except Exception: return True
+          with ThreadPoolExecutor(30) as ex:
+              dead_flags=list(ex.map(dead,seen))
+          dead_list=[d for d,dd in zip(seen,dead_flags) if dd]
+          payload={"drops":[{"domain":d,"source_tag":next((k for dd,k in all_drops if dd==d),"")} for d in dead_list]}
+          # callback to DropRadar with auth token
+          req=urllib.request.Request(cb+"/admin/ingest_push",
+              data=json.dumps(payload).encode(),
+              headers={"Content-Type":"application/json","X-Ingest-Token":tok},method="POST")
+          try:
+              rr=urllib.request.urlopen(req,timeout=60)
+              print("pushed:",rr.status)
+          except Exception as e:
+              print("callback failed:",e)
+          print("collected",len(dead_list),"dead domains from",len(seen),"candidates")
+          PY
