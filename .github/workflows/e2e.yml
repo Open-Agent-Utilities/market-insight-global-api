@@ -1,0 +1,22 @@
+name: e2e-against-production
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+jobs:
+  e2e:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: "3.11"}
+      - run: pip install mig-data
+      - run: |
+          python - <<'PY'
+          from mig_data import MIGClient, request_free_key
+          key = request_free_key("ci-e2e@market-insight-global.com")
+          c = MIGClient(api_key=key)
+          r = c.yield_curve()
+          assert r["ok"], r
+          print("E2E OK", [p["tenor"] for p in r["data"]["curve"]])
+          PY
