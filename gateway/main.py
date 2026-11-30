@@ -25,6 +25,8 @@ ADMIN_USER = os.environ.get("MIG_ADMIN_USER", "migadmin")
 ADMIN_PASS = os.environ.get("MIG_ADMIN_PASS", "changeme-admin-pass")
 ISSUE_SECRET = os.environ.get("MIG_ISSUE_SECRET", ADMIN_PASS)
 
+STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+
 app = FastAPI(title="Market Insight Global — Data API", version="1.0.0")
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
@@ -167,6 +169,8 @@ TIER_SPECS = {
             "description": "500,000 API calls per month, 5-min fresh data"},
     "institutional": {"amount": 49900, "name": "MIG Institutional",
                       "description": "Unmetered fair-use API access, priority queue"},
+    "bundle": {"amount": 13500, "name": "Open Agents Infrastructure Bundle",
+               "description": "MIG Pro + DropRadar Desk + BreachWatch Shield + EdgeScope SOC — all four APIs"},
 }
 
 
@@ -465,6 +469,50 @@ async def stripe_webhook(request: Request):
 
     return {"ok": True, "data": {"ignored": etype}}
 
+
+
+
+@app.get("/bundle", response_class=HTMLResponse, include_in_schema=False)
+def bundle_page():
+    return (STATIC_DIR / "bundle.html").read_text()
+
+
+@app.post("/checkout/bundle", include_in_schema=True)
+async def checkout_bundle():
+    """Bundle = all four products at discounted rate. Stripe one-session sub with line items per product."""
+    import httpx as _hx
+    sk = os.environ.get("STRIPE_SECRET_KEY", "")
+    line_items = [
+        ("MIG Professional", "500k financial data calls/mo", 7900),
+        ("DropRadar Desk", "5k domain intel calls/mo", 9900),
+        ("BreachWatch Shield", "2.5k exposure audit calls/mo", 7900),
+        ("EdgeScope SOC", "250 domains CT radar", 9900),
+    ]
+    subtotal = sum(p[2] for p in line_items)  # 35600 = 356 eur
+    bundle_price = 13500  # €135
+    # We charge bundle_price as single line item; product_data describes bundle.
+    form = {
+        "mode": "subscription",
+        "success_url": "https://market-insight-global.com/thanks?session_id={CHECKOUT_SESSION_ID}",
+        "cancel_url": "https://market-insight-global.com/bundle",
+        "client_reference_id": "infrastructure_bundle",
+        "line_items[0][quantity]": "1",
+        "line_items[0][price_data][currency]": "eur",
+        "line_items[0][price_data][unit_amount]": str(bundle_price),
+        "line_items[0][price_data][recurring][interval]": "month",
+        "line_items[0][price_data][product_data][name]": "Open Agents Infrastructure Bundle",
+        "line_items[0][price_data][product_data][description]": "MIG Pro + DropRadar Desk + BreachWatch Shield + EdgeScope SOC — all four APIs",
+    }
+    async with _hx.AsyncClient(timeout=30) as cli:
+        r = await cli.post("https://api.stripe.com/v1/checkout/sessions", data=form,
+                           headers={"Authorization": f"Bearer {sk}"})
+    if r.status_code >= 400:
+        raise HTTPException(502, detail={"error": "stripe_error", "body": r.text[:200]})
+    ss = r.json()
+    return {"ok": True, "data": {"checkout_url": ss["url"], "session_id": ss["id"],
+                                  "bundle_price_eur": bundle_price/100,
+                                  "individual_total_eur": subtotal/100,
+                                  "savings_eur": (subtotal-bundle_price)/100}}
 
 # Serve the marketing site
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
