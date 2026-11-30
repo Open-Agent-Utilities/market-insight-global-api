@@ -1,0 +1,21 @@
+Content-Type: multipart/alternative; boundary="===============4294388492899174166=="
+MIME-Version: 1.0
+Subject: Your MIG Builder API key
+From: Market Insight Global <support@market-insight-global.com>
+To: simemail2@test.org
+
+--===============4294388492899174166==
+Content-Type: text/html; charset="us-ascii"
+MIME-Version: 1.0
+Content-Transfer-Encoding: 7bit
+
+
+    <h2>Welcome to Market Insight Global</h2>
+    <p>Your <b>builder</b>-tier API key:</p>
+    <pre style="background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px">mig_VcSnK6uSPqKGW5RibLq_bram-BuUzaJhe_M-tsNZ</pre>
+    <p>Quickstart:</p>
+    <pre>curl -H "Authorization: Bearer mig_VcSnK6uSPqKGW5RibLq_bram-BuUzaJhe_M-tsNZ"   "https://market-insight-global.com/v1/analytics/yield-curve?country=US"</pre>
+    <p>Docs &amp; SDK: <a href="https://market-insight-global.com/docs-page">market-insight-global.com/docs-page</a><br>
+    Quota resets monthly (UTC). Cancel anytime from your Stripe receipt.</p>
+    
+--===============4294388492899174166==--

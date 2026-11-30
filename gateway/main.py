@@ -183,7 +183,7 @@ async def checkout(tier: str):
         raise HTTPException(503, detail={"error": "billing_unconfigured"})
     form = {
         "mode": "subscription",
-        "success_url": "https://market-insight-global.com/thanks",
+        "success_url": "https://market-insight-global.com/thanks?session_id={CHECKOUT_SESSION_ID}",
         "cancel_url": "https://market-insight-global.com/#pricing",
         "client_reference_id": tier,
         "line_items[0][quantity]": "1",
@@ -232,7 +232,7 @@ async def pay_redirect(tier: str):
         raise HTTPException(503, detail={"error": "billing_unconfigured"})
     form = {
         "mode": "subscription",
-        "success_url": "https://market-insight-global.com/thanks",
+        "success_url": "https://market-insight-global.com/thanks?session_id={CHECKOUT_SESSION_ID}",
         "cancel_url": "https://market-insight-global.com/#pricing",
         "client_reference_id": tier,
         "line_items[0][quantity]": "1",
@@ -258,7 +258,7 @@ async def pay_test_redirect():
     form = {
         "mode": "payment",
         "client_reference_id": "builder",
-        "success_url": "https://market-insight-global.com/thanks",
+        "success_url": "https://market-insight-global.com/thanks?session_id={CHECKOUT_SESSION_ID}",
         "cancel_url": "https://market-insight-global.com/#pricing",
         "line_items[0][quantity]": "1",
         "line_items[0][price_data][currency]": "eur",
@@ -347,6 +347,56 @@ async def admin_stats(creds: HTTPBasicCredentials | None = Depends(security)):
     return {"ok": True, "data": DB.stats()}
 
 
+
+def _email_esc(x: str) -> str:
+    import html as _h
+    return _h.escape(x, quote=True)
+
+
+async def _send_key_email(to_addr: str, tier: str, api_key: str) -> None:
+    """Deliver the purchased key by email when SMTP env is set; otherwise spool an .eml file."""
+    import smtplib
+    import ssl as _ssl
+    import hashlib as _hl
+    from email.mime.text import MIMEText
+    from email.mime.multipart import MIMEMultipart
+    from pathlib import Path as _P
+    smtp_host = os.environ.get("MIG_SMTP_HOST", "")
+    smtp_user = os.environ.get("MIG_SMTP_USER", "")
+    smtp_pass = os.environ.get("MIG_SMTP_PASS", "")
+    msg = MIMEMultipart("alternative")
+    msg["Subject"] = f"Your MIG {tier.title()} API key"
+    msg["From"] = "Market Insight Global <support@market-insight-global.com>"
+    msg["To"] = to_addr
+    html = f"""
+    <h2>Welcome to Market Insight Global</h2>
+    <p>Your <b>{tier}</b>-tier API key:</p>
+    <pre style="background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px">{api_key}</pre>
+    <p>Quickstart:</p>
+    <pre>curl -H "Authorization: Bearer {api_key}" \
+  "https://market-insight-global.com/v1/analytics/yield-curve?country=US"</pre>
+    <p>Docs &amp; SDK: <a href="https://market-insight-global.com/docs-page">market-insight-global.com/docs-page</a><br>
+    Quota resets monthly (UTC). Cancel anytime from your Stripe receipt.</p>
+    """
+    msg.attach(MIMEText(html, "html"))
+    if smtp_host and smtp_user and smtp_pass:
+        try:
+            port = int(os.environ.get("MIG_SMTP_PORT", "587"))
+            with smtplib.SMTP(smtp_host, port, timeout=20) as srv:
+                srv.starttls(context=_ssl.create_default_context())
+                srv.login(smtp_user, smtp_pass)
+                srv.send_message(msg)
+            print(f"[billing] key emailed to {to_addr}", flush=True)
+            return
+        except Exception as exc:
+            print(f"[billing] SMTP send failed ({exc!r:.80}) — spooling instead", flush=True)
+    outdir = _P(__file__).resolve().parents[1] / "mail"
+    outdir.mkdir(exist_ok=True)
+    fname = outdir / (_hl.sha256(to_addr.encode()).hexdigest()[:12] + ".eml")
+    fname.write_text(str(msg))
+    print(f"[billing] key spooled to {fname.name}", flush=True)
+
+
 # Stripe webhook (signature-checked when STRIPE_WEBHOOK_SECRET is set)
 @app.post("/webhooks/stripe")
 async def stripe_webhook(request: Request):
@@ -383,10 +433,20 @@ async def stripe_webhook(request: Request):
         tier = obj.get("client_reference_id") or "builder"
         if tier not in TIERS:
             tier = "builder"
+        # dedupe across the checkout.session/payment_intent event pair:
+        with DB._lock, DB.conn as c:
+            dup = c.execute(
+                "SELECT payload_json FROM invoices WHERE source='stripe' AND payload_json LIKE ?",
+                (f'%{ext_id}%',)).fetchone()
+        if dup:
+            return {"ok": True, "data": {"duplicate": True}}
         new_key = DB.issue_key(tier=tier, label=f"stripe:{ext_id}", email=cust_email)
         DB.record_invoice(source="stripe", external_id=ext_id, tier=tier,
                           email=cust_email, payload={**obj, "_issued_key": new_key})
         print(f"[billing] PAID {tier} by {cust_email} — key issued", flush=True)
+        # notify buyer by email (fire-and-forget, non-blocking path)
+        if cust_email:
+            asyncio.create_task(_send_key_email(cust_email, tier, new_key))
         return {"ok": True, "data": {"issued_key_prefix": new_key[:8], "tier": tier}}
 
     return {"ok": True, "data": {"ignored": etype}}
@@ -415,10 +475,45 @@ app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
 @app.get("/thanks", response_class=HTMLResponse)
-async def thanks(session_id: str = ""):
-    """Post-purchase landing. Poll Stripe for session completion, show issued key."""
+async def thanks(request: Request, session_id: str = "", email: str = ""):
+    """Post-purchase landing. Resolve the buyer's key by session id OR by email."""
+    # plan-B: look up by payment email (latest paid invoice)
+    if not session_id and email:
+        em = email.strip().lower()
+        with DB._lock, DB.conn as c:
+            row = c.execute(
+                "SELECT external_id, tier, payload_json FROM invoices "
+                "WHERE source='stripe' AND lower(email)=? ORDER BY id DESC LIMIT 1",
+                (em,)).fetchone()
+        if row:
+            import json as _jn
+            kj = _jn.loads(row["payload_json"]).get("_issued_key")
+            if kj:
+                import html as _h2
+                return (f"<h2>Found it! 🎉</h2><p>Tier: <b>{_h2.escape(row['tier'])}</b></p>"
+                        f"<p>Your API key:</p>"
+                        f"<pre style='font-size:18px'>{_h2.escape(kj)}</pre>"
+                        f"<p>Docs: <a href='/docs-page'>market-insight-global.com/docs-page</a></p>")
+        return ("<!DOCTYPE html><html><head><meta charset=utf-8></head><body>"
+                f"<p>No completed purchase found for <b>{_email_esc(email)}</b> yet.</p>"
+                "<p>If you just paid, wait one minute and refresh. Otherwise email "
+                "support@market-insight-global.com.</p></body></html>")
     if not session_id:
-        return "<h2>Thanks for your order!</h2><p>We are generating your API key. Refresh in a minute, or email support@market-insight-global.com with your payment email.</p>"
+        return ("<!DOCTYPE html><html><head><meta charset=utf-8><title>Thank you</title>"
+                "<style>body{font:16px/1.6 -apple-system,sans-serif;max-width:560px;margin:60px auto;padding:0 20px}"
+                "pre{background:#0f172a;color:#e2e8f0;padding:12px;border-radius:8px}</style></head><body>"
+                "<h2>Thank you for your order! 🎉</h2>"
+                "<p>Your API key has been generated and <b>emailed to the address you used at checkout</b> "
+                "(check spam folder if unseen within 2 minutes).</p>"
+                "<p>If the email hasn't arrived, just re-enter the email you paid with below and we'll "
+                "look up your key instantly:</p>"
+                "<form method='get' action='/thanks'>"
+                "<input type='email' name='email' placeholder='payment email' required "
+                "style='padding:10px;width:70%;border:1px solid #cbd5e1;border-radius:6px'> "
+                "<button style='padding:10px 16px;background:#2563eb;color:#fff;border:0;"
+                "border-radius:6px;cursor:pointer'>Find my key</button></form>"
+                "<p style='color:#6b7280;font-size:13px'>Still stuck? support@market-insight-global.com</p>"
+                "</body></html>")
     sk = os.environ.get("STRIPE_SECRET_KEY", "")
     import httpx as _hx
     async with _hx.AsyncClient(timeout=30) as cli:
