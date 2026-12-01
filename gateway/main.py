@@ -636,9 +636,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.2.0', 'FRED, market snapshots, GLEIF legal entity lookup, and SEC Form 4 and 13F filings for agents.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.3.0', 'FRED, market snapshots, GLEIF legal entity lookup, and SEC Forms 4, 8-K, and 13F for agents.')
 
-from _shared_mirror import sec_insiders, edgar_batch, lei_lookup
+from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, sec_8k
 
 _MCP_TOOL_TABLE = [
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
@@ -651,6 +651,8 @@ _MCP_TOOL_TABLE = [
      "path":"/v1/entities/lei","schema":lei_lookup.SCHEMA,"body":True},
     {"name":"mig_insider_updates","description":edgar_batch.UPDATES_DESCRIPTION,"method":"POST",
      "path":"/v1/sec/insider-transactions/updates","schema":edgar_batch.UPDATES_SCHEMA,"body":True},
+    {"name":"mig_8k_updates","description":sec_8k.DESCRIPTION,"method":"POST",
+     "path":"/v1/sec/8k/updates","schema":sec_8k.SCHEMA,"body":True},
     {"name":"mig_13f_compare","description":edgar_batch.HOLDINGS_DESCRIPTION,"method":"POST",
      "path":"/v1/sec/13f/compare","schema":edgar_batch.HOLDINGS_SCHEMA,"body":True},
 ]
@@ -744,6 +746,11 @@ class Form4UpdatesRequest(BaseModel):
     limit: int = Field(default=10,strict=True,ge=1,le=20)
 
 
+class Form8KUpdatesRequest(Form4UpdatesRequest):
+    cursor: str | None = Field(default=None, pattern=sec_8k.CURSOR_PATTERN)
+    limit: int = Field(default=10, strict=True, ge=1, le=sec_8k.LIMIT)
+
+
 class HoldingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cik: str = Field(pattern=r"^[0-9]{1,10}$")
@@ -800,6 +807,15 @@ async def insider_updates(request: Request, body: Form4UpdatesRequest, authpair:
     row, _ = authpair
     issuer = _batch_issuer(body.issuer)
     report = await _batch_sec(lambda:edgar_batch.updates(_edgar,issuer,body.cursor,body.limit))
+    request.state.mig_key = row
+    return ok(report)
+
+
+@app.post("/v1/sec/8k/updates", description=sec_8k.DESCRIPTION)
+async def current_report_updates(request: Request, body: Form8KUpdatesRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    issuer = _batch_issuer(body.issuer)
+    report = await _batch_sec(lambda: sec_8k.updates(_edgar, issuer, body.cursor, body.limit))
     request.state.mig_key = row
     return ok(report)
 

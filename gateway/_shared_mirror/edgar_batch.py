@@ -48,10 +48,18 @@ def _directory(cik,accession):
     return f"{sec.SEC_FILES}/Archives/edgar/data/{int(cik)}/{accession.replace('-','')}"
 
 
-def _issuer_rows(payload,cik,forms):
+def _issuer_name(payload, cik):
     try:
-        if str(payload["cik"]).zfill(10)!=cik or not isinstance(payload["name"],str):
+        if str(payload["cik"]).zfill(10) != cik or not isinstance(payload["name"], str):
             raise ValueError
+        return payload["name"]
+    except (ValueError, KeyError, TypeError):
+        raise sec.SourceUnavailable from None
+
+
+def _issuer_rows(payload,cik,forms):
+    name = _issuer_name(payload, cik)
+    try:
         recent=payload["filings"]["recent"]
         columns=[recent[key] for key in ("form","accessionNumber","filingDate","reportDate","acceptanceDateTime","primaryDocument")]
         if not all(isinstance(column,list) for column in columns) or len({len(column) for column in columns})!=1:
@@ -81,7 +89,7 @@ def _issuer_rows(payload,cik,forms):
                 unusable+=1
                 continue
             rows[accession]=row
-        return payload["name"],sorted(rows.values(),key=lambda row:(row["accepted_utc"],row["accession"])),unusable
+        return name,sorted(rows.values(),key=lambda row:(row["accepted_utc"],row["accession"])),unusable
     except (ValueError,KeyError,TypeError,OverflowError):
         raise sec.SourceUnavailable from None
 

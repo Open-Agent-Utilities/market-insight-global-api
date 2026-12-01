@@ -17,10 +17,10 @@ h2{margin:32px 0 8px;font-size:20px}
 p{margin:8px 0}
 pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
 table{width:100%;border-collapse:collapse;font-size:14px;margin:10px 0}
-th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
+th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left;overflow-wrap:anywhere}
 code{background:#eef2f7;padding:2px 5px;border-radius:4px}
 #insider-transactions pre{white-space:pre-wrap;overflow-wrap:anywhere}
-#insider-transactions pre code{background:none;color:inherit;padding:0}
+pre code{background:none;color:inherit;padding:0}
 .note{background:#fef9c3;border-left:3px solid #eab308;padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0;font-size:14px}
 .method{display:inline-block;font-weight:700;font-size:12px;background:#dcfce7;color:#166534;padding:2px 8px;border-radius:4px;margin-right:6px}
 footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b7280;font-size:13px}
@@ -28,7 +28,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 </head>
 <body><div class="wrap">
 <header><b>MIG API Reference</b><a href="/">← home</a> <a href="/bundle" style="color:#2563eb;font-size:13px">🎁 Bundle</a></header>
-
+<main>
 <h1>Quickstart</h1>
 <p>Base URL: <code>https://market-insight-global.com</code></p>
 <p>All endpoints require <code>Authorization: Bearer &lt;YOUR_KEY&gt;</code>. Get a free key below.</p>
@@ -108,8 +108,15 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
 <p>Call <code>mig_lei_lookup</code> or <code>POST /v1/entities/lei</code> with <code>{"lei":"HWUPKR0MPOU8FGXBT394"}</code> and your MIG key. The <a href="https://www.gleif.org/en/lei-data/gleif-api">GLEIF API</a> supplies the legal name, jurisdiction, entity status and registration status. Results distinguish a missing record from unavailable source data.</p></section>
 <section id="insider-updates" tabindex="-1"><h2>New Form 4 filings</h2>
 <p>Call <code>mig_insider_updates</code> or <code>POST /v1/sec/insider-transactions/updates</code> with one <code>issuer</code>. Save <code>next_cursor</code> from the first call and supply it as <code>cursor</code> next time. Use <code>has_more</code> to page in SEC acceptance-time order. The result lists filing metadata and amendments from the recent index. A filing backfilled before the saved checkpoint may be absent from this feed. An incomplete index leaves the cursor in place. An expired or foreign cursor reports <code>cursor_outside_coverage</code>.</p></section>
+<section id="8k-updates" tabindex="-1"><h2>SEC 8-K updates</h2>
+<p>Call <code>mig_8k_updates</code> over MCP, or send the same JSON with your MIG key to <code>POST /v1/sec/8k/updates</code>.</p>
+<pre><code>{"issuer":"TRIP","limit":10}</code></pre>
+<p>Send one ticker or SEC CIK. Omit <code>cursor</code> on the first request to save the newest covered accession. On later calls, pass <code>next_cursor</code> as <code>cursor</code> for the same issuer. Use <code>has_more</code> to read more pages, up to 25 filings per call.</p>
+<p>The receipt gives each filing's SEC acceptance time, original filing index and reported item codes. An amendment includes the earlier accession when a tagged description names the original filing date and only one earlier original 8-K matches it. Otherwise amendment linkage is unknown.</p>
+<p>The cursor covers the recent submissions index. An incomplete index returns the input cursor. A cursor outside coverage returns <code>cursor_outside_coverage</code>. A filing added before the saved checkpoint may be absent from this feed.</p></section>
 <section id="holdings-compare" tabindex="-1"><h2>Quarterly Form 13F holdings</h2>
 <p>Call <code>mig_13f_compare</code> or <code>POST /v1/sec/13f/compare</code> with one manager <code>cik</code>. The comparison covers the two latest original public holdings filings for periods from March 2023 and lists visible amendments separately. Differences describe reported positions and values. The response includes both original filings and holds at most 100 detailed changes.</p></section>
+</main>
 <footer>
 Market Insight Global · operated by Open Agents · support@market-insight-global.com<br>
 Data sourced from public feeds (FRED, Yahoo Finance, RSS publishers). Not investment advice.
