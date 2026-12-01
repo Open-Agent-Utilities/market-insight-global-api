@@ -1,0 +1,34 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "com.market-insight-global/mig-financial-data",
+  "description": "Macro data, market snapshots, GLEIF lookups, and SEC Form 4 and 13F filings for agents.",
+  "title": "Market Insight Global",
+  "repository": {
+    "url": "https://github.com/Open-Agent-Utilities/market-insight-global-api",
+    "source": "github"
+  },
+  "version": "1.2.0",
+  "websiteUrl": "https://market-insight-global.com",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://market-insight-global.com/mcp",
+      "headers": [
+        {
+          "description": "Your API key as a Bearer token. Initialize and tools/list work without it, but tool calls need it. Free key: POST https://market-insight-global.com/keys/self-serve with a JSON body like {\"email\":\"you@example.com\"}",
+          "isRequired": true,
+          "value": "Bearer {api_key}",
+          "isSecret": true,
+          "variables": {
+            "api_key": {
+              "description": "API key for market-insight-global.com. Free tier available, no card needed.",
+              "isRequired": true,
+              "isSecret": true
+            }
+          },
+          "name": "Authorization"
+        }
+      ]
+    }
+  ]
+}
