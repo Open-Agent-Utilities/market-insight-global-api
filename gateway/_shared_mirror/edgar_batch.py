@@ -8,12 +8,14 @@ import httpx
 from . import sec_insiders as sec
 
 UPDATES_DESCRIPTION = "List new SEC Form 4 and 4/A filings after a saved accession cursor for one issuer."
+UPDATES_LIMIT = 20
+UPDATES_CURSOR_PATTERN = f"^{sec.ACCESSION.pattern}$"
 HOLDINGS_DESCRIPTION = "Compare holdings reported in the two latest original SEC Form 13F-HR periods for one manager CIK."
 UPDATES_SCHEMA = {
     "type":"object","required":["issuer"],"additionalProperties":False,
     "properties":{"issuer":{"type":"string","minLength":1,"maxLength":16},
-                  "cursor":{"type":"string","pattern":"^[0-9]{10}-[0-9]{2}-[0-9]{6}$"},
-                  "limit":{"type":"integer","minimum":1,"maximum":20,"default":10}},
+                  "cursor":{"type":"string","pattern":UPDATES_CURSOR_PATTERN},
+                  "limit":{"type":"integer","minimum":1,"maximum":UPDATES_LIMIT,"default":10}},
 }
 HOLDINGS_SCHEMA = {
     "type":"object","required":["cik"],"additionalProperties":False,
@@ -110,15 +112,21 @@ def update_page(rows,cursor,limit):
             "next_cursor":batch[-1]["accession"] if batch else cursor,"has_more":len(after)>limit}
 
 
+def form4_page(payload, cik, cursor, limit):
+    name, rows, unusable = _issuer_rows(payload, cik, sec.FORMS)
+    if unusable:
+        return name, {"status": "index_incomplete", "filings": [], "next_cursor": cursor,
+                      "has_more": None, "unusable_index_rows": unusable}
+    return name, update_page(rows, cursor, limit)
+
+
 async def updates(edgar,issuer,cursor,limit):
     if cursor is not None and not _accession(cursor):
         raise ValueError("Send a SEC accession cursor.")
     async with httpx.AsyncClient(headers={"User-Agent":sec.USER_AGENT},timeout=6,follow_redirects=False) as client:
         cik=await edgar.cik(client,issuer)
         source=f"{sec.SEC_DATA}/submissions/CIK{cik}.json"
-        name,rows,unusable=_issuer_rows(await edgar.json(client,source),cik,sec.FORMS)
-    page=({"status":"index_incomplete","filings":[],"next_cursor":cursor,"has_more":None,"unusable_index_rows":unusable}
-          if unusable else update_page(rows,cursor,limit))
+        name, page = form4_page(await edgar.json(client, source), cik, cursor, limit)
     return {"issuer":{"cik":cik,"name":name},"source_url":source,"coverage":"recent_index_by_acceptance_time",
             "observed_utc":datetime.now(timezone.utc).isoformat(timespec="seconds"),**page}
 
