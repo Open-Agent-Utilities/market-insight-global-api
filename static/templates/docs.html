@@ -104,6 +104,12 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
 <pre><code>{"issuer":"AAPL","limit":3}</code></pre>
 <p>Use one ticker or SEC CIK and a filing limit of one to five. Results include recent Form 4 and 4/A filings, original SEC links, public reporting owners, and reported derivative and non-derivative transactions. Numeric fields preserve the filing text. Amendments remain separate filings.</p>
 <p>The results sample the SEC recent issuer index. A source outage or an unparsed document appears separately from an empty result.</p></section>
+<section id="lei-lookup" tabindex="-1"><h2>Legal entity identifier lookup</h2>
+<p>Call <code>mig_lei_lookup</code> or <code>POST /v1/entities/lei</code> with <code>{"lei":"HWUPKR0MPOU8FGXBT394"}</code> and your MIG key. The <a href="https://www.gleif.org/en/lei-data/gleif-api">GLEIF API</a> supplies the legal name, jurisdiction, entity status and registration status. Results distinguish a missing record from unavailable source data.</p></section>
+<section id="insider-updates" tabindex="-1"><h2>New Form 4 filings</h2>
+<p>Call <code>mig_insider_updates</code> or <code>POST /v1/sec/insider-transactions/updates</code> with one <code>issuer</code>. Save <code>next_cursor</code> from the first call and supply it as <code>cursor</code> next time. Use <code>has_more</code> to page in SEC acceptance-time order. The result lists filing metadata and amendments from the recent index. A filing backfilled before the saved checkpoint may be absent from this feed. An incomplete index leaves the cursor in place. An expired or foreign cursor reports <code>cursor_outside_coverage</code>.</p></section>
+<section id="holdings-compare" tabindex="-1"><h2>Quarterly Form 13F holdings</h2>
+<p>Call <code>mig_13f_compare</code> or <code>POST /v1/sec/13f/compare</code> with one manager <code>cik</code>. The comparison covers the two latest original public holdings filings for periods from March 2023 and lists visible amendments separately. Differences describe reported positions and values. The response includes both original filings and holds at most 100 detailed changes.</p></section>
 <footer>
 Market Insight Global · operated by Open Agents · support@market-insight-global.com<br>
 Data sourced from public feeds (FRED, Yahoo Finance, RSS publishers). Not investment advice.

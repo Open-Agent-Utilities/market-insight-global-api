@@ -42,3 +42,16 @@ The SEC recent issuer index supplies Form 4 and 4/A filings and original links.
 The results include reported derivative and non-derivative transactions and the
 original submission date of an amendment when the filing supplies it.
 Unparsed documents and source errors remain visible in the filing results.
+
+## Entity and SEC workflows
+
+- `mig_lei_lookup` / `POST /v1/entities/lei` validates an exact LEI and returns
+  separate entity and registration status from GLEIF.
+- `mig_insider_updates` / `POST /v1/sec/insider-transactions/updates` initializes
+  an issuer's Form 4 cursor on the first call. Send the cursor on later calls
+  and follow `has_more`. Output covers filing metadata from the recent index,
+  with amendments as separate records. The cursor follows acceptance time.
+  It can miss older filings added later to the recent index.
+- `mig_13f_compare` / `POST /v1/sec/13f/compare` compares the latest two original
+  holdings filings for one manager CIK. It names visible amendments separately.
+  The comparison describes public as-filed positions and values.
