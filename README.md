@@ -81,6 +81,9 @@ Unparsed documents and source errors remain visible in the filing results.
 - `mig_8k_updates` / `POST /v1/sec/8k/updates` initializes and resumes a recent
   8-K/8-K/A cursor for one issuer. It returns SEC acceptance time, reported
   item codes, and filing index links. See the [8-K receipt contract](https://market-insight-global.com/docs-page#8k-updates).
+- `mig_sec_updates` / `POST /v1/sec/updates` reads one recent submissions
+  index and returns separate Form 4 and 8-K pages. Save each page's cursor
+  independently. [Combined poll](https://market-insight-global.com/docs-page#sec-updates)
 - `mig_13f_compare` / `POST /v1/sec/13f/compare` compares the latest two original
   holdings filings for one manager CIK. It names visible amendments separately.
   The comparison describes public as-filed positions and values.

@@ -138,34 +138,40 @@ def amended_filing(raw, amendment, originals):
     return matches[0] if len(matches) == 1 else None
 
 
+async def page_from_index(edgar, client, payload, cik, cursor, limit):
+    name, rows, unusable = indexed_reports(payload, cik)
+    if unusable != 0:
+        page = {"status": "index_incomplete", "filings": [], "next_cursor": cursor,
+                "has_more": None, "unusable_index_rows": unusable}
+    else:
+        page = edgar_batch.update_page(rows, cursor, limit)
+        if page["status"] == "cursor_outside_coverage":
+            page.pop("next_cursor")
+        amendments = [row for row in page["filings"] if row["is_amendment"] and row["document_url"]]
+        originals = [row for row in rows if row["form"] == "8-K"]
+        try:
+            async with asyncio.timeout(4):
+                for row in amendments[:MAX_AMENDMENT_LOOKUPS]:
+                    try:
+                        raw = await edgar.get(client, row["document_url"])
+                    except (sec.IssuerNotFound, sec.SourceUnavailable):
+                        continue
+                    if original := amended_filing(raw, row, originals):
+                        row.update(amendment_linkage="linked", amended_accession=original["accession"],
+                                   amendment_source_url=row["document_url"])
+        except TimeoutError:
+            pass
+    return name, page
+
+
 async def updates(edgar, issuer, cursor, limit):
     if cursor is not None and not edgar_batch._accession(cursor):
         raise ValueError("Send a SEC accession cursor.")
     async with httpx.AsyncClient(headers={"User-Agent": sec.USER_AGENT}, timeout=6, follow_redirects=False) as client:
         cik = await edgar.cik(client, issuer)
         source = f"{sec.SEC_DATA}/submissions/CIK{cik}.json"
-        name, rows, unusable = indexed_reports(await edgar.json(client, source), cik)
-        if unusable != 0:
-            page = {"status": "index_incomplete", "filings": [], "next_cursor": cursor,
-                    "has_more": None, "unusable_index_rows": unusable}
-        else:
-            page = edgar_batch.update_page(rows, cursor, limit)
-            if page["status"] == "cursor_outside_coverage":
-                page.pop("next_cursor")
-            amendments = [row for row in page["filings"] if row["is_amendment"] and row["document_url"]]
-            originals = [row for row in rows if row["form"] == "8-K"]
-            try:
-                async with asyncio.timeout(4):
-                    for row in amendments[:MAX_AMENDMENT_LOOKUPS]:
-                        try:
-                            raw = await edgar.get(client, row["document_url"])
-                        except (sec.IssuerNotFound, sec.SourceUnavailable):
-                            continue
-                        if original := amended_filing(raw, row, originals):
-                            row.update(amendment_linkage="linked", amended_accession=original["accession"],
-                                       amendment_source_url=row["document_url"])
-            except TimeoutError:
-                pass
+        payload = await edgar.json(client, source)
+        name, page = await page_from_index(edgar, client, payload, cik, cursor, limit)
     return {"issuer": {"cik": cik, "name": name}, "source_url": source,
             "coverage": "recent_index_by_acceptance_time",
             "observed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), **page}

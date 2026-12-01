@@ -1,13 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.market-insight-global/mig-financial-data",
-  "description": "FRED, market data, GLEIF LEI search and lookup, and SEC Forms 4, 8-K, and 13F.",
+  "description": "FRED, market data, GLEIF LEI search, combined SEC Form 4 and 8-K polls, and 13F.",
   "title": "Market Insight Global",
   "repository": {
     "url": "https://github.com/Open-Agent-Utilities/market-insight-global-api",
     "source": "github"
   },
-  "version": "1.4.0",
+  "version": "1.5.0",
   "websiteUrl": "https://market-insight-global.com",
   "remotes": [
     {
