@@ -106,6 +106,14 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
 <p>The results sample the SEC recent issuer index. A source outage or an unparsed document appears separately from an empty result.</p></section>
 <section id="lei-lookup" tabindex="-1"><h2>Legal entity identifier lookup</h2>
 <p>Call <code>mig_lei_lookup</code> or <code>POST /v1/entities/lei</code> with <code>{"lei":"HWUPKR0MPOU8FGXBT394"}</code> and your MIG key. The <a href="https://www.gleif.org/en/lei-data/gleif-api">GLEIF API</a> supplies the legal name, jurisdiction, entity status and registration status. Results distinguish a missing record from unavailable source data.</p></section>
+<section id="lei-candidates" tabindex="-1"><h2>Find legal entity candidates</h2>
+<p>Call <code>mig_lei_candidates</code> over MCP, or send the same JSON with your MIG key to <code>POST /v1/entities/lei/candidates</code>.</p>
+<pre><code>{
+  "legal_name": "Microsoft",
+  "jurisdiction": "US-WA"
+}</code></pre>
+<p>Send a legal name and optionally an exact GLEIF legal-jurisdiction code such as <code>BE</code> or <code>US-WA</code>. A country code matches records with that exact code. MIG examines the first 20 GLEIF results and returns up to five candidates whose legal names contain the query words. The receipt includes name-match reasons, city when available, registration status and record links.</p>
+<p><code>coverage.truncated</code> means the source or candidate limit left results out. With <code>no_match</code>, no candidates met the criteria in the evaluated results. <code>unavailable</code> means MIG could not check the source. Search alone leaves every candidate unconfirmed. Compare the records, then send your selected LEI to the <a href="#lei-lookup">exact LEI lookup</a>.</p></section>
 <section id="insider-updates" tabindex="-1"><h2>New Form 4 filings</h2>
 <p>Call <code>mig_insider_updates</code> or <code>POST /v1/sec/insider-transactions/updates</code> with one <code>issuer</code>. Save <code>next_cursor</code> from the first call and supply it as <code>cursor</code> next time. Use <code>has_more</code> to page in SEC acceptance-time order. The result lists filing metadata and amendments from the recent index. A filing backfilled before the saved checkpoint may be absent from this feed. An incomplete index leaves the cursor in place. An expired or foreign cursor reports <code>cursor_outside_coverage</code>.</p></section>
 <section id="8k-updates" tabindex="-1"><h2>SEC 8-K updates</h2>

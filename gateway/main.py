@@ -636,9 +636,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.3.0', 'FRED, market snapshots, GLEIF legal entity lookup, and SEC Forms 4, 8-K, and 13F for agents.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.4.0', 'FRED, market snapshots, GLEIF legal entity search and lookup, and SEC Forms 4, 8-K, and 13F.')
 
-from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, sec_8k
+from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, sec_8k
 
 _MCP_TOOL_TABLE = [
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
@@ -649,6 +649,8 @@ _MCP_TOOL_TABLE = [
      "path": "/v1/sec/insider-transactions", "schema": sec_insiders.SCHEMA, "body": True},
     {"name":"mig_lei_lookup","description":lei_lookup.DESCRIPTION,"method":"POST",
      "path":"/v1/entities/lei","schema":lei_lookup.SCHEMA,"body":True},
+    {"name":"mig_lei_candidates","description":lei_candidates.DESCRIPTION,"method":"POST",
+     "path":"/v1/entities/lei/candidates","schema":lei_candidates.SCHEMA,"body":True},
     {"name":"mig_insider_updates","description":edgar_batch.UPDATES_DESCRIPTION,"method":"POST",
      "path":"/v1/sec/insider-transactions/updates","schema":edgar_batch.UPDATES_SCHEMA,"body":True},
     {"name":"mig_8k_updates","description":sec_8k.DESCRIPTION,"method":"POST",
@@ -739,6 +741,12 @@ class LeiRequest(BaseModel):
     lei: str = Field(min_length=20,max_length=20)
 
 
+class LeiCandidatesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    legal_name: str = Field(min_length=lei_candidates.NAME_MIN, max_length=lei_candidates.NAME_MAX)
+    jurisdiction: str | None = Field(default=None, pattern=lei_candidates.JURISDICTION_PATTERN)
+
+
 class Form4UpdatesRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     issuer: str = Field(min_length=1,max_length=16)
@@ -798,6 +806,19 @@ async def entity_lei(request: Request, body: LeiRequest, authpair: tuple = Depen
     except ValueError as error:
         raise HTTPException(400,detail=str(error)) from None
     report = await lei_lookup.lookup(lei)
+    request.state.mig_key = row
+    return ok(report)
+
+
+@app.post("/v1/entities/lei/candidates", description=lei_candidates.DESCRIPTION)
+async def entity_lei_candidates(request: Request, body: LeiCandidatesRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    try:
+        name = lei_candidates.query_name(body.legal_name)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    jurisdiction = body.jurisdiction.upper() if body.jurisdiction else None
+    report = await lei_candidates.search(name, jurisdiction)
     request.state.mig_key = row
     return ok(report)
 
