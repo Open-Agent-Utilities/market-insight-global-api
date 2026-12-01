@@ -636,9 +636,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.1.0', 'FRED macro series, market snapshots, and SEC Form 4 insider transactions for agents.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.2.0', 'FRED, market snapshots, GLEIF legal entity lookup, and SEC Form 4 and 13F filings for agents.')
 
-from _shared_mirror import sec_insiders
+from _shared_mirror import sec_insiders, edgar_batch, lei_lookup
 
 _MCP_TOOL_TABLE = [
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
@@ -647,6 +647,12 @@ _MCP_TOOL_TABLE = [
      "schema": {'type': 'object'}, "body": None},
     {"name": "mig_insider_transactions", "description": sec_insiders.DESCRIPTION, "method": "POST",
      "path": "/v1/sec/insider-transactions", "schema": sec_insiders.SCHEMA, "body": True},
+    {"name":"mig_lei_lookup","description":lei_lookup.DESCRIPTION,"method":"POST",
+     "path":"/v1/entities/lei","schema":lei_lookup.SCHEMA,"body":True},
+    {"name":"mig_insider_updates","description":edgar_batch.UPDATES_DESCRIPTION,"method":"POST",
+     "path":"/v1/sec/insider-transactions/updates","schema":edgar_batch.UPDATES_SCHEMA,"body":True},
+    {"name":"mig_13f_compare","description":edgar_batch.HOLDINGS_DESCRIPTION,"method":"POST",
+     "path":"/v1/sec/13f/compare","schema":edgar_batch.HOLDINGS_SCHEMA,"body":True},
 ]
 
 def _mcp_handler(tool, args, caller_key):
@@ -724,3 +730,84 @@ async def insider_transactions(request: Request, body: InsiderRequest, authpair:
         raise HTTPException(503, detail="SEC data is temporarily unavailable.") from None
     request.state.mig_key = row
     return ok(result)
+
+
+class LeiRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lei: str = Field(min_length=20,max_length=20)
+
+
+class Form4UpdatesRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issuer: str = Field(min_length=1,max_length=16)
+    cursor: str | None = Field(default=None,pattern=sec_insiders.ACCESSION.pattern)
+    limit: int = Field(default=10,strict=True,ge=1,le=20)
+
+
+class HoldingsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    cik: str = Field(pattern=r"^[0-9]{1,10}$")
+
+
+def _batch_issuer(value):
+    try:
+        return sec_insiders.issuer_value(value)
+    except ValueError as error:
+        raise HTTPException(400,detail=str(error)) from None
+
+
+async def _batch_sec(read):
+    acquired = False
+
+    async def reserve():
+        nonlocal acquired
+        await _edgar.concurrency.acquire()
+        acquired = True
+
+    try:
+        try:
+            await asyncio.wait_for(reserve(),timeout=2)
+        except asyncio.TimeoutError:
+            raise HTTPException(503,detail="SEC lookup is busy. Retry shortly.") from None
+        return await read()
+    except sec_insiders.IssuerNotFound:
+        raise HTTPException(404,detail="Issuer was not found in SEC data.") from None
+    except sec_insiders.IssuerAmbiguous:
+        raise HTTPException(409,detail="Ticker matched multiple issuers. Send a CIK.") from None
+    except sec_insiders.SourceUnavailable:
+        raise HTTPException(503,detail="SEC data is temporarily unavailable.") from None
+    except ValueError as error:
+        raise HTTPException(400,detail=str(error)) from None
+    finally:
+        if acquired:
+            _edgar.concurrency.release()
+
+
+@app.post("/v1/entities/lei",description=lei_lookup.DESCRIPTION)
+async def entity_lei(request: Request, body: LeiRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    try:
+        lei = lei_lookup.identifier(body.lei)
+    except ValueError as error:
+        raise HTTPException(400,detail=str(error)) from None
+    report = await lei_lookup.lookup(lei)
+    request.state.mig_key = row
+    return ok(report)
+
+
+@app.post("/v1/sec/insider-transactions/updates",description=edgar_batch.UPDATES_DESCRIPTION)
+async def insider_updates(request: Request, body: Form4UpdatesRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    issuer = _batch_issuer(body.issuer)
+    report = await _batch_sec(lambda:edgar_batch.updates(_edgar,issuer,body.cursor,body.limit))
+    request.state.mig_key = row
+    return ok(report)
+
+
+@app.post("/v1/sec/13f/compare",description=edgar_batch.HOLDINGS_DESCRIPTION)
+async def holdings_compare(request: Request, body: HoldingsRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    cik = _batch_issuer(body.cik)
+    report = await _batch_sec(lambda:edgar_batch.holdings(_edgar,cik))
+    request.state.mig_key = row
+    return ok(report)
