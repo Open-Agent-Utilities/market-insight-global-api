@@ -1,6 +1,6 @@
 {
   "name": "mig-financial-data",
-  "description": "FRED, market snapshots, GLEIF legal entity lookup, and SEC Forms 4, 8-K, and 13F for agents.",
+  "description": "FRED, market snapshots, GLEIF legal entity search and lookup, and SEC Forms 4, 8-K, and 13F.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://market-insight-global.com",
@@ -70,6 +70,35 @@
             "type": "string",
             "minLength": 20,
             "maxLength": 20
+          }
+        }
+      }
+    },
+    {
+      "name": "mig_lei_candidates",
+      "description": "Find up to five unconfirmed GLEIF LEI candidates by legal name and optional exact legal jurisdiction.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "legal_name"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "legal_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "jurisdiction": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[A-Za-z]{2}(-[A-Za-z0-9]{1,3})?$"
+              },
+              {
+                "type": "null"
+              }
+            ]
           }
         }
       }

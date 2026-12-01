@@ -69,6 +69,10 @@ Unparsed documents and source errors remain visible in the filing results.
 
 - `mig_lei_lookup` / `POST /v1/entities/lei` validates an exact LEI and returns
   separate entity and registration status from GLEIF.
+- `mig_lei_candidates` / `POST /v1/entities/lei/candidates` finds up to five
+  unconfirmed GLEIF candidates for a legal name, optionally within one exact
+  legal jurisdiction. Compare the results, then send one chosen LEI to the
+  exact lookup. See the [candidate search contract](https://market-insight-global.com/docs-page#lei-candidates).
 - `mig_insider_updates` / `POST /v1/sec/insider-transactions/updates` initializes
   an issuer's Form 4 cursor on the first call. Send the cursor on later calls
   and follow `has_more`. Output covers filing metadata from the recent index,
