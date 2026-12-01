@@ -31,3 +31,14 @@ Live in production since 2026-11-30. All endpoints verified with real upstream d
 (FRED, CoinGecko, DefiLlama, crt.sh, RDAP, Internet Archive, public RPCs).
 
 Operated by Open Agents · contact: 6neonedge9@gmail.com
+
+## SEC Form 4 insider transactions
+
+Call `mig_insider_transactions` over MCP or send `{"issuer":"AAPL","limit":3}` to
+`POST /v1/sec/insider-transactions` with your MIG key. The issuer may be a ticker
+or a SEC CIK. The optional limit is 1–5.
+
+The SEC recent issuer index supplies Form 4 and 4/A filings and original links.
+The results include reported derivative and non-derivative transactions and the
+original submission date of an amendment when the filing supplies it.
+Unparsed documents and source errors remain visible in the filing results.

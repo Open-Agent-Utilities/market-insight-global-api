@@ -1,6 +1,6 @@
 {
   "name": "mig-financial-data",
-  "description": "FRED macro series and market snapshots for agents.",
+  "description": "FRED macro series, market snapshots, and SEC Form 4 insider transactions for agents.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://market-insight-global.com",
@@ -30,6 +30,30 @@
       "description": "Market snapshot: major indices and FX",
       "inputSchema": {
         "type": "object"
+      }
+    },
+    {
+      "name": "mig_insider_transactions",
+      "description": "Look up recent SEC Form 4 insider transactions and amendments for one issuer ticker or CIK.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "issuer"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 5,
+            "default": 3
+          }
+        }
       }
     }
   ],
