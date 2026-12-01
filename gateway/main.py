@@ -636,9 +636,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.5.0', 'FRED, market snapshots, GLEIF legal entity search and lookup, and SEC Forms 4, 8-K, and 13F.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.6.0', 'FRED, market snapshots, GLEIF legal entity search and lookup, SEC filings, and SEC quarterly fact comparisons.')
 
-from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, sec_8k, sec_updates
+from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, sec_8k, sec_updates, sec_fact_changes
 
 _MCP_TOOL_TABLE = [
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
@@ -657,6 +657,8 @@ _MCP_TOOL_TABLE = [
      "path":"/v1/sec/8k/updates","schema":sec_8k.SCHEMA,"body":True},
     {"name":"mig_sec_updates","description":sec_updates.DESCRIPTION,"method":"POST",
      "path":"/v1/sec/updates","schema":sec_updates.SCHEMA,"body":True},
+    {"name":"mig_sec_fact_compare","description":sec_fact_changes.DESCRIPTION,"method":"POST",
+     "path":"/v1/sec/facts/compare","schema":sec_fact_changes.SCHEMA,"body":True},
     {"name":"mig_13f_compare","description":edgar_batch.HOLDINGS_DESCRIPTION,"method":"POST",
      "path":"/v1/sec/13f/compare","schema":edgar_batch.HOLDINGS_SCHEMA,"body":True},
 ]
@@ -718,6 +720,7 @@ class InsiderRequest(BaseModel):
 
 
 _edgar = sec_insiders.Edgardata()
+_sec_fact_sources = sec_fact_changes.Sources()
 
 
 @app.post("/v1/sec/insider-transactions", description=sec_insiders.DESCRIPTION)
@@ -773,6 +776,15 @@ class SecUpdatesRequest(BaseModel):
 class HoldingsRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     cik: str = Field(pattern=r"^[0-9]{1,10}$")
+
+
+class SecFactRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issuer: str = Field(min_length=1, max_length=16)
+    concept: sec_fact_changes.Concept
+    comparison: sec_fact_changes.Comparison = "yoy"
+    period_end: str | None = Field(default=None, pattern=sec_fact_changes.DATE_PATTERN)
+    unit: str = Field(default="USD", pattern=sec_fact_changes.SCHEMA["properties"]["unit"]["pattern"])
 
 
 def _batch_issuer(value):
@@ -859,6 +871,22 @@ async def combined_sec_updates(request: Request, body: SecUpdatesRequest, authpa
     report = await _batch_sec(lambda: sec_updates.updates(
         _edgar, issuer, form4_cursor=body.form4_cursor, form8k_cursor=body.form8k_cursor,
         form4_limit=body.form4_limit, form8k_limit=body.form8k_limit,
+    ))
+    request.state.mig_key = row
+    return ok(report)
+
+
+@app.post("/v1/sec/facts/compare", description=sec_fact_changes.DESCRIPTION)
+async def quarterly_sec_fact_change(request: Request, body: SecFactRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    issuer = _batch_issuer(body.issuer)
+    try:
+        end = sec_fact_changes.period_end_value(body.period_end)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    report = await _batch_sec(lambda: sec_fact_changes.compare(
+        _edgar, _sec_fact_sources, issuer, concept=body.concept,
+        comparison=body.comparison, period_end=end, unit=body.unit,
     ))
     request.state.mig_key = row
     return ok(report)

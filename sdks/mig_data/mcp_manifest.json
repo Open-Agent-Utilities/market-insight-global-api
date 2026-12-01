@@ -1,6 +1,6 @@
 {
   "name": "mig-financial-data",
-  "description": "FRED, market snapshots, GLEIF legal entity search and lookup, and SEC Forms 4, 8-K, and 13F.",
+  "description": "FRED, market snapshots, GLEIF legal entity search and lookup, SEC filings, and SEC quarterly fact comparisons.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://market-insight-global.com",
@@ -214,6 +214,59 @@
             "minimum": 1,
             "maximum": 25,
             "default": 10
+          }
+        }
+      }
+    },
+    {
+      "name": "mig_sec_fact_compare",
+      "description": "Compare one directly reported SEC fiscal-quarter fact QoQ or YoY with exact context and both filing links.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "issuer",
+          "concept"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "concept": {
+            "type": "string",
+            "enum": [
+              "NetIncomeLoss",
+              "Revenues",
+              "RevenueFromContractWithCustomerExcludingAssessedTax"
+            ]
+          },
+          "comparison": {
+            "type": "string",
+            "enum": [
+              "qoq",
+              "yoy"
+            ],
+            "default": "yoy"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "description": "Exact fiscal reporting end. Omit for the latest indexed period."
+          },
+          "unit": {
+            "type": "string",
+            "pattern": "^[A-Z]{3}$",
+            "default": "USD"
           }
         }
       }
