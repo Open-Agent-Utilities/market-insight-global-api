@@ -74,6 +74,9 @@ Unparsed documents and source errors remain visible in the filing results.
   and follow `has_more`. Output covers filing metadata from the recent index,
   with amendments as separate records. The cursor follows acceptance time.
   It can miss older filings added later to the recent index.
+- `mig_8k_updates` / `POST /v1/sec/8k/updates` initializes and resumes a recent
+  8-K/8-K/A cursor for one issuer. It returns SEC acceptance time, reported
+  item codes, and filing index links. See the [8-K receipt contract](https://market-insight-global.com/docs-page#8k-updates).
 - `mig_13f_compare` / `POST /v1/sec/13f/compare` compares the latest two original
   holdings filings for one manager CIK. It names visible amendments separately.
   The comparison describes public as-filed positions and values.
