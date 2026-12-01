@@ -92,7 +92,7 @@ async def auth(
             ],
             "resets_on": "1st of next month (UTC)",
         }
-        return JSONResponse(status_code=429, content=upgrade)
+        raise HTTPException(429, detail=upgrade)
     return row, remaining
 
 
@@ -102,7 +102,7 @@ async def meter(request: Request, call_next):
     key_row = getattr(request.state, "mig_key", None)
     if key_row is not None:
         DB.increment(key_row["key_hash"])
-        response.headers["X-QuotaRemaining"] = str(max(0, DB.remaining(key_row["tier"], key_row["key_hash"]) - 1))
+        response.headers["X-QuotaRemaining"] = str(max(0, DB.remaining(key_row["tier"], key_row["key_hash"])))
         response.headers["X-MIG-Tier"] = key_row["tier"]
     return response
 
@@ -232,14 +232,6 @@ async def checkout(tier: str):
 
 
 
-@app.get("/.well-known/mcp-manifest.json")
-async def mcp_manifest():
-    import pathlib
-    mf = pathlib.Path(__file__).resolve().parents[1] / "sdks" / "mig_data" / "mcp_manifest.json"
-    return JSONResponse(content=json.loads(mf.read_text()))
-
-
-    return "User-agent: *\nAllow: /\n"
 
 
 
@@ -638,56 +630,47 @@ async def thanks(request: Request, session_id: str = "", email: str = ""):
             "<p>Docs: <a href='/docs-page'>market-insight-global.com/docs-page</a></p>")
 
 # ---- MCP streamable-HTTP transport (/mcp and /v1/mcp) ----
-import sys as _sys, ast
+import sys as _sys
 _sys.path.insert(0, "/home/hermes/apps/_shared")
-from mcp_transport import build_mcp_router, _proxy
-import urllib.request as _uq
+from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
-def _mcp_selfkey():
-    req = _uq.Request("http://127.0.0.1:8801/keys/self-serve",
-        data=b'{"email":"mcp-proxy@internal"}', headers={"Content-Type":"application/json"}, method="POST")
-    return json.loads(_uq.urlopen(req, timeout=60).read())["data"]["api_key"]
 
-_MCP_PROXY_KEY = {"k": 'mig_NOi2kQnS6EgDbjLF3VyH-YJ2wvByxFX0gKywR_cS'}
 _MCP_PORT = 8801
 _MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.1.0', 'Financial & macro data: FRED series, market snapshots, yields.')
 
 _MCP_TOOL_TABLE = [
-    {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?series_id={series_id}',
+    {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
      "schema": {'type': 'object', 'properties': {'series_id': {'type': 'string', 'default': 'GDP'}}}, "body": None},
     {"name": 'mig_snapshot', "description": 'Market snapshot: major indices and FX', "method": 'GET', "path": '/v1/markets/snapshot',
      "schema": {'type': 'object'}, "body": None},
 ]
 
-def _mcp_handler(tool, args):
+def _mcp_handler(tool, args, caller_key):
     props = (tool.get("schema") or {}).get("properties", {})
     filled = {k: v for k, v in args.items()}
     for k, spec_ in props.items():
         if k not in filled and isinstance(spec_, dict) and "default" in spec_:
             filled[k] = spec_["default"]
-    class _D(dict):
-        def __missing__(self,k): return ""
-    A=_D(filled)
-    path = tool["path"].format_map(A)
-    token = _MCP_PROXY_KEY["k"]
-    payload = None
-    if tool["method"] == "POST" and tool["body"]:
-        payload = _smartparse({k: (v.format_map(_D(filled)) if isinstance(v, str) else v)
-                               for k, v in tool["body"].items()})
-    out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=token, payload=payload)
+    if "series_id" in props:
+        value = filled.get("series_id")
+        if not isinstance(value, str):
+            raise ValueError("series_id must be a string")
+        requested = value.strip().upper()
+        dataset = next((name for name, series in pd.FRED_SERIES.items() if series == requested), requested)
+        if dataset not in pd.FRED_SERIES:
+            raise ValueError("unsupported series_id. Use GDP, UNRATE, FEDFUNDS, or CPIAUCSL")
+        filled["dataset"] = dataset
+    path = format_tool_path(tool["path"], filled)
+    out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key)
     return out.get("data", out) if isinstance(out, dict) else out
 
 _build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
-                 "handler": (lambda a, t=t: _mcp_handler(t, a))} for t in _MCP_TOOL_TABLE]
-app.include_router(build_mcp_router(_MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools))
+                 "caller_bound": True, "handler": (lambda arguments, caller_key, t=t: _mcp_handler(t, arguments, caller_key))} for t in _MCP_TOOL_TABLE]
+app.include_router(build_mcp_router(
+    _MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools,
+    manifest=json.loads((Path(__file__).resolve().parents[1] / "sdks" / "mig_data" / "mcp_manifest.json").read_text()),
+))
 
-def _smartparse(d):
-    out={}
-    for k,v in d.items():
-        if isinstance(v,str):
-            try: out[k]=ast.literal_eval(v)
-            except Exception: out[k]=v
-        else: out[k]=v
 
 # ---- ownership proof files (Grok/Glama, static per Atlas) ----
 _GLAMA_JSON = '{"$schema":"https://glama.ai/mcp/schemas/connector.json","claim":"glama_claim_Q6AAcY25nPulVnvCOiu3KagUTXl2RU4E"}'
