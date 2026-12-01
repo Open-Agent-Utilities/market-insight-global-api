@@ -636,13 +636,17 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.1.0', 'Financial & macro data: FRED series, market snapshots, yields.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.1.0', 'FRED macro series, market snapshots, and SEC Form 4 insider transactions for agents.')
+
+from _shared_mirror import sec_insiders
 
 _MCP_TOOL_TABLE = [
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
      "schema": {'type': 'object', 'properties': {'series_id': {'type': 'string', 'default': 'GDP'}}}, "body": None},
     {"name": 'mig_snapshot', "description": 'Market snapshot: major indices and FX', "method": 'GET', "path": '/v1/markets/snapshot',
      "schema": {'type': 'object'}, "body": None},
+    {"name": "mig_insider_transactions", "description": sec_insiders.DESCRIPTION, "method": "POST",
+     "path": "/v1/sec/insider-transactions", "schema": sec_insiders.SCHEMA, "body": True},
 ]
 
 def _mcp_handler(tool, args, caller_key):
@@ -661,7 +665,8 @@ def _mcp_handler(tool, args, caller_key):
             raise ValueError("unsupported series_id. Use GDP, UNRATE, FEDFUNDS, or CPIAUCSL")
         filled["dataset"] = dataset
     path = format_tool_path(tool["path"], filled)
-    out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key)
+    out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key,
+                 payload=filled if tool["body"] else None)
     return out.get("data", out) if isinstance(out, dict) else out
 
 _build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
@@ -689,3 +694,33 @@ _sse.path.insert(0, "/home/hermes/apps/_shared")
 from seo import mount_seo_routes as _msr, audit_pages as _audp
 _SEO_INFO = _msr(app, 'mig')
 
+
+
+from pydantic import BaseModel, ConfigDict, Field
+
+
+class InsiderRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issuer: str = Field(min_length=1, max_length=16)
+    limit: int = Field(default=3, strict=True, ge=1, le=sec_insiders.MAX_LIMIT)
+
+
+_edgar = sec_insiders.Edgardata()
+
+
+@app.post("/v1/sec/insider-transactions", description=sec_insiders.DESCRIPTION)
+async def insider_transactions(request: Request, body: InsiderRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    try:
+        issuer = sec_insiders.issuer_value(body.issuer)
+        result = await _edgar.lookup(issuer, body.limit)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    except sec_insiders.IssuerNotFound:
+        raise HTTPException(404, detail="Issuer was not found in SEC data.") from None
+    except sec_insiders.IssuerAmbiguous:
+        raise HTTPException(409, detail="Ticker matched more than one issuer. Send a CIK.") from None
+    except sec_insiders.SourceUnavailable:
+        raise HTTPException(503, detail="SEC data is temporarily unavailable.") from None
+    request.state.mig_key = row
+    return ok(result)

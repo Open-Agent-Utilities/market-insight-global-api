@@ -97,6 +97,11 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
 <p>Upgrades happen through Stripe Checkout; on webhook receipt your existing key's tier is raised automatically
 (same key, new limits) — no key rotation needed.</p>
 
+<section id="insider-transactions" tabindex="-1"><h2>SEC Form 4 insider transactions</h2>
+<p>Call <code>mig_insider_transactions</code> over MCP, or send the same JSON with your MIG key to <code>POST /v1/sec/insider-transactions</code>.</p>
+<pre><code>{"issuer":"AAPL","limit":3}</code></pre>
+<p>Use one ticker or SEC CIK and a filing limit of one to five. Results include recent Form 4 and 4/A filings, original SEC links, public reporting owners, and reported derivative and non-derivative transactions. Numeric fields preserve the filing text. Amendments remain separate filings.</p>
+<p>The results sample the SEC recent issuer index. A source outage or an unparsed document appears separately from an empty result.</p></section>
 <footer>
 Market Insight Global · operated by Open Agents · support@market-insight-global.com<br>
 Data sourced from public feeds (FRED, Yahoo Finance, RSS publishers). Not investment advice.
