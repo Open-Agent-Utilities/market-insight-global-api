@@ -87,3 +87,41 @@ Unparsed documents and source errors remain visible in the filing results.
 - `mig_13f_compare` / `POST /v1/sec/13f/compare` compares the latest two original
   holdings filings for one manager CIK. It names visible amendments separately.
   The comparison describes public as-filed positions and values.
+
+## Compare a reported SEC quarterly fact
+
+Call MCP tool `mig_sec_fact_compare` or send the same JSON with your bearer
+key to `POST /v1/sec/facts/compare`.
+
+```json
+{
+  "issuer": "AAPL",
+  "concept": "NetIncomeLoss",
+  "comparison": "qoq",
+  "period_end": "2025-06-28",
+  "unit": "USD"
+}
+```
+
+`qoq` compares consecutive fiscal quarters. `yoy` compares the same
+fiscal quarter a year earlier and is the default. Omit `period_end` to
+anchor on the latest indexed periodic reporting date. Besides
+`NetIncomeLoss`, supported US GAAP concepts are `Revenues` and
+`RevenueFromContractWithCustomerExcludingAssessedTax`. The two revenue
+tags stay separate. Use the same exact currency for both sides.
+
+A `comparable` receipt includes both exact quarter windows, fiscal labels,
+amounts and SEC links under `current.latest` and `previous.latest`.
+`original` captures the original fact when present. A later same-period
+10-Q/A or 10-K/A can supply `latest`. The two selected filing links
+identify the amounts actually used in `change`. The receipt also links
+same-period amendments that omit the fact. Monetary amounts and
+percentage changes are decimal strings. Percentage change is available
+when the prior amount is positive.
+
+The comparison uses the recent SEC submissions index and entity-wide
+Company Concept facts. Each source can be cached for up to five minutes.
+Transition periods, conflicting contexts, missing directly reported
+quarters, and gaps outside the recent index yield `inconclusive` with
+typed reasons. The tool keeps the requested anchor, including when a
+10-K gives annual rather than stand-alone fourth-quarter data.
