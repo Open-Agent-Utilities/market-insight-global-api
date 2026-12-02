@@ -16,6 +16,8 @@ curl -X POST https://market-insight-global.com/mcp -H 'Content-Type: application
 
 ## Install an MCP client connection
 
+[Setup for Codex, VS Code, and GitHub Copilot](docs/mcp-install.md).
+
 Request a free product key using the Quick start command above. Set the environment variable `MIG_FINANCIAL_DATA_MCP_API_KEY` to the returned `data.api_key` value.
 
 For Claude Code, merge this entry into your project's `.mcp.json` and launch the client from that environment.
