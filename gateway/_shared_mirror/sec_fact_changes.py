@@ -311,35 +311,16 @@ def _change(current, previous, mode):
     }
 
 
-async def compare(edgar, sources, issuer, *, concept, comparison, period_end, unit):
-    async with httpx.AsyncClient(headers={"User-Agent": sec.USER_AGENT}, timeout=6, follow_redirects=False) as client:
-        cik = await edgar.cik(client, issuer)
-        index_url = f"{sec.SEC_DATA}/submissions/CIK{cik}.json"
-        concept_url = f"{sec.SEC_DATA}/api/xbrl/companyconcept/CIK{cik}/{TAXONOMY}/{concept}.json"
-        name, periods, incomplete, undated = await sources.get(
-            index_url, lambda: _read_index(edgar, client, index_url, cik),
-        )
-        anchor = period_end or max(periods.keys() | incomplete, default=None)
-        result = {
-            "receipt_version": 1, "issuer": {"cik": cik, "name": name},
-            "taxonomy": TAXONOMY, "concept": concept, "comparison": comparison, "unit": unit,
-            "anchor_period_end": anchor.isoformat() if anchor else None,
-            "coverage": "recent_periodic_filings_and_entity_wide_company_concept",
-            "source_urls": {"submissions": index_url, "company_concept": concept_url},
-            "observed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-            "status": "inconclusive", "reasons": [], "available_units": None,
-            "current": None, "previous": None, "change": None,
-        }
-        try:
-            current, previous = _windows(periods, incomplete, undated, period_end, comparison)
-            units = await sources.get(concept_url, lambda: _read_concept(edgar, client, concept_url, cik, concept))
-        except Inconclusive as error:
-            result["reasons"] = [str(error)]
-            return result
-        except sec.IssuerNotFound:
-            result["reasons"] = ["concept_unavailable"]
-            return result
+PACKET_DESCRIPTION = "Compare up to three SEC facts on one issuer, fiscal window and currency, keeping both filing links."
+PACKET_SCHEMA = {
+    **SCHEMA, "required": ["issuer", "concepts"],
+    "properties": {**{key: value for key, value in SCHEMA["properties"].items() if key != "concept"},
+                   "concepts": {"type": "array", "minItems": 1, "maxItems": len(CONCEPTS), "uniqueItems": True,
+                                "items": SCHEMA["properties"]["concept"]}},
+}
 
+
+def _with_units(result, units, unit, current, previous, cik):
     result["available_units"] = sorted(key for key in units if UNIT.fullmatch(key))
     if unit not in units:
         result["reasons"] = ["unit_unavailable"]
@@ -359,9 +340,60 @@ async def compare(edgar, sources, issuer, *, concept, comparison, period_end, un
                              (("current", current_error), ("previous", prior_error)) if reason]
         return result
     try:
-        result["change"] = _change(current_fact, prior_fact, comparison)
+        result["change"] = _change(current_fact, prior_fact, result["comparison"])
     except Inconclusive as error:
         result["reasons"] = [str(error)]
     else:
         result["status"] = "comparable"
     return result
+
+
+async def compare_packet(edgar, sources, issuer, *, concepts, comparison, period_end, unit, strict_sources=False):
+    if not 1 <= len(concepts) <= len(CONCEPTS) or len(set(concepts)) != len(concepts) or set(concepts) - set(CONCEPTS):
+        raise ValueError("Choose distinct supported SEC concepts.")
+    async with httpx.AsyncClient(headers={"User-Agent": sec.USER_AGENT}, timeout=6, follow_redirects=False) as client:
+        cik = await edgar.cik(client, issuer)
+        index_url = f"{sec.SEC_DATA}/submissions/CIK{cik}.json"
+        name, periods, incomplete, undated = await sources.get(
+            index_url, lambda: _read_index(edgar, client, index_url, cik),
+        )
+        anchor = period_end or max(periods.keys() | incomplete, default=None)
+        shared = {"receipt_version": 1, "issuer": {"cik": cik, "name": name}, "taxonomy": TAXONOMY,
+                  "comparison": comparison, "unit": unit, "anchor_period_end": anchor.isoformat() if anchor else None,
+                  "coverage": "recent_periodic_filings_and_entity_wide_company_concept",
+                  "observed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds")}
+        window_error = None
+        try:
+            current, previous = _windows(periods, incomplete, undated, period_end, comparison)
+        except Inconclusive as error:
+            window_error = str(error)
+
+        results = []
+        for concept in concepts:
+            concept_url = f"{sec.SEC_DATA}/api/xbrl/companyconcept/CIK{cik}/{TAXONOMY}/{concept}.json"
+            result = {**shared, "concept": concept, "source_urls": {"submissions": index_url, "company_concept": concept_url},
+                      "status": "inconclusive", "reasons": [], "available_units": None,
+                      "current": None, "previous": None, "change": None}
+            if window_error:
+                result["reasons"] = [window_error]
+            else:
+                try:
+                    units = await sources.get(concept_url, lambda: _read_concept(edgar, client, concept_url, cik, concept))
+                    _with_units(result, units, unit, current, previous, cik)
+                except sec.IssuerNotFound:
+                    result["reasons"] = ["concept_unavailable"]
+                except sec.SourceUnavailable:
+                    if strict_sources:
+                        raise
+                    result["reasons"] = ["concept_source_unavailable"]
+            results.append(result)
+    count = sum(result["status"] == "comparable" for result in results)
+    return {**shared, "status": "comparable" if count == len(results) else "partial" if count else "inconclusive",
+            "requested_concepts": len(concepts), "comparable_concepts": count,
+            "source_url": index_url, "comparisons": results}
+
+
+async def compare(edgar, sources, issuer, *, concept, comparison, period_end, unit):
+    report = await compare_packet(edgar, sources, issuer, concepts=[concept], comparison=comparison,
+                                  period_end=period_end, unit=unit, strict_sources=True)
+    return report["comparisons"][0]

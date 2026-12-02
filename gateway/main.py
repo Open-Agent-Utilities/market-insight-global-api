@@ -636,11 +636,17 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.6.0', 'FRED, market snapshots, GLEIF legal entity search and lookup, SEC filings, and SEC quarterly fact comparisons.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.8.0', 'FRED, market snapshots, GLEIF legal entity search and lookup, SEC filings, and SEC quarterly fact comparisons. SEC fact packets and GDP vintage revision comparisons.')
 
 from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, sec_8k, sec_updates, sec_fact_changes
 
+from _shared_mirror import fred_revision
+
 _MCP_TOOL_TABLE = [
+    {"name": "mig_fred_revision_compare", "description": fred_revision.DESCRIPTION, "method": "POST",
+     "path": "/v1/macro/fred-vintage/compare", "schema": fred_revision.SCHEMA, "body": True},
+    {"name": "mig_sec_fact_packet", "description": sec_fact_changes.PACKET_DESCRIPTION, "method": "POST",
+     "path": "/v1/sec/facts/packet", "schema": sec_fact_changes.PACKET_SCHEMA, "body": True},
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
      "schema": {'type': 'object', 'properties': {'series_id': {'type': 'string', 'default': 'GDP'}}}, "body": None},
     {"name": 'mig_snapshot', "description": 'Market snapshot: major indices and FX', "method": 'GET', "path": '/v1/markets/snapshot',
@@ -669,7 +675,7 @@ def _mcp_handler(tool, args, caller_key):
     for k, spec_ in props.items():
         if k not in filled and isinstance(spec_, dict) and "default" in spec_:
             filled[k] = spec_["default"]
-    if "series_id" in props:
+    if tool["name"] == "mig_fred":
         value = filled.get("series_id")
         if not isinstance(value, str):
             raise ValueError("series_id must be a string")
@@ -787,6 +793,15 @@ class SecFactRequest(BaseModel):
     unit: str = Field(default="USD", pattern=sec_fact_changes.SCHEMA["properties"]["unit"]["pattern"])
 
 
+class SecFactPacketRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    issuer: str = Field(min_length=1, max_length=16)
+    concepts: list[sec_fact_changes.Concept] = Field(min_length=1, max_length=len(sec_fact_changes.CONCEPTS))
+    comparison: sec_fact_changes.Comparison = "yoy"
+    period_end: str | None = Field(default=None, pattern=sec_fact_changes.DATE_PATTERN)
+    unit: str = Field(default="USD", pattern=sec_fact_changes.SCHEMA["properties"]["unit"]["pattern"])
+
+
 def _batch_issuer(value):
     try:
         return sec_insiders.issuer_value(value)
@@ -899,3 +914,30 @@ async def holdings_compare(request: Request, body: HoldingsRequest, authpair: tu
     report = await _batch_sec(lambda:edgar_batch.holdings(_edgar,cik))
     request.state.mig_key = row
     return ok(report)
+
+
+@app.post("/v1/macro/fred-vintage/compare", description=fred_revision.DESCRIPTION)
+async def macro_fred_revision_compare(request: Request, body: fred_revision.Request, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    try:
+        result = await fred_revision.compare(body)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    request.state.mig_key = row
+    return ok(result)
+
+
+@app.post("/v1/sec/facts/packet", description=sec_fact_changes.PACKET_DESCRIPTION)
+async def sec_fact_packet(request: Request, body: SecFactPacketRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    issuer = _batch_issuer(body.issuer)
+    try:
+        period_end = sec_fact_changes.period_end_value(body.period_end)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    result = await _batch_sec(lambda: sec_fact_changes.compare_packet(
+        _edgar, _sec_fact_sources, issuer, concepts=body.concepts, comparison=body.comparison,
+        period_end=period_end, unit=body.unit,
+    ))
+    request.state.mig_key = row
+    return ok(result)
