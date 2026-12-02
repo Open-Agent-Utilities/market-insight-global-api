@@ -636,9 +636,9 @@ from mcp_transport import build_mcp_router, _proxy, format_tool_path
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.8.0', 'FRED, market snapshots, GLEIF legal entity search and lookup, SEC filings, and SEC quarterly fact comparisons. SEC fact packets and GDP vintage revision comparisons.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.9.0', 'FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets and GDP vintage revision comparisons.')
 
-from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, sec_8k, sec_updates, sec_fact_changes
+from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, lei_parents, sec_8k, sec_updates, sec_fact_changes
 
 from _shared_mirror import fred_revision
 
@@ -655,6 +655,8 @@ _MCP_TOOL_TABLE = [
      "path": "/v1/sec/insider-transactions", "schema": sec_insiders.SCHEMA, "body": True},
     {"name":"mig_lei_lookup","description":lei_lookup.DESCRIPTION,"method":"POST",
      "path":"/v1/entities/lei","schema":lei_lookup.SCHEMA,"body":True},
+    {"name":"mig_lei_parents","description":lei_parents.DESCRIPTION,"method":"POST",
+     "path":"/v1/entities/lei/parents","schema":lei_parents.SCHEMA,"body":True},
     {"name":"mig_lei_candidates","description":lei_candidates.DESCRIPTION,"method":"POST",
      "path":"/v1/entities/lei/candidates","schema":lei_candidates.SCHEMA,"body":True},
     {"name":"mig_insider_updates","description":edgar_batch.UPDATES_DESCRIPTION,"method":"POST",
@@ -846,6 +848,18 @@ async def entity_lei(request: Request, body: LeiRequest, authpair: tuple = Depen
     report = await lei_lookup.lookup(lei)
     request.state.mig_key = row
     return ok(report)
+
+
+@app.post("/v1/entities/lei/parents", description=lei_parents.DESCRIPTION)
+async def entity_parents(request: Request, body: LeiRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    try:
+        identifier = lei_lookup.identifier(body.lei)
+    except ValueError as error:
+        raise HTTPException(400, detail=str(error)) from None
+    result = await lei_parents.lookup(identifier)
+    request.state.mig_key = row
+    return ok(result)
 
 
 @app.post("/v1/entities/lei/candidates", description=lei_candidates.DESCRIPTION)

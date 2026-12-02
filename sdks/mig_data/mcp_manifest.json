@@ -1,6 +1,6 @@
 {
   "name": "mig-financial-data",
-  "description": "FRED, market snapshots, GLEIF legal entity search and lookup, SEC filings, and SEC quarterly fact comparisons. SEC fact packets and GDP vintage revision comparisons.",
+  "description": "FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets and GDP vintage revision comparisons.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://market-insight-global.com",
@@ -165,6 +165,24 @@
     {
       "name": "mig_lei_lookup",
       "description": "Look up one exact Legal Entity Identifier in GLEIF and return entity and registration evidence.",
+      "inputSchema": {
+        "type": "object",
+        "required": [
+          "lei"
+        ],
+        "additionalProperties": false,
+        "properties": {
+          "lei": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 20
+          }
+        }
+      }
+    },
+    {
+      "name": "mig_lei_parents",
+      "description": "Look up current GLEIF Level 2 direct and ultimate accounting-parent relationships or reporting exceptions.",
       "inputSchema": {
         "type": "object",
         "required": [
