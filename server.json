@@ -1,13 +1,13 @@
 {
   "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
   "name": "com.market-insight-global/mig-financial-data",
-  "description": "FRED, market data, GLEIF LEI search, combined SEC Form 4 and 8-K polls, and 13F.",
+  "description": "SEC filing watches and replay, quarterly facts, 13F, GLEIF, and GDP vintages.",
   "title": "Market Insight Global",
   "repository": {
     "url": "https://github.com/Open-Agent-Utilities/market-insight-global-api",
     "source": "github"
   },
-  "version": "1.5.0",
+  "version": "1.12.0",
   "websiteUrl": "https://market-insight-global.com",
   "remotes": [
     {
@@ -15,13 +15,13 @@
       "url": "https://market-insight-global.com/mcp",
       "headers": [
         {
-          "description": "Your API key as a Bearer token. Initialize and tools/list work without it, but tool calls need it. Free key: POST https://market-insight-global.com/keys/self-serve with a JSON body like {\"email\":\"you@example.com\"}",
+          "description": "Use your verified API key. https://market-insight-global.com/docs-page#get-access",
           "isRequired": true,
           "value": "Bearer {api_key}",
           "isSecret": true,
           "variables": {
             "api_key": {
-              "description": "API key for market-insight-global.com. Free tier available, no card needed.",
+              "description": "Raw API key from mailbox verification or paid fulfillment. The install config adds Bearer.",
               "isRequired": true,
               "isSecret": true
             }
