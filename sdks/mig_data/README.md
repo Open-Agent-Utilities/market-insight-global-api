@@ -1,10 +1,13 @@
 # mig-data
 
-Python client for [Market Insight Global](https://market-insight-global.com) financial data APIs.
+Python client for [Market Insight Global](https://market-insight-global.com): SEC filings and watches, FRED, GLEIF and market data.
 
 ```python
-pip install ./sdks/mig_data
+pip install mig-data
 ```
+
+MCP server (live 1.13.5): https://market-insight-global.com/mcp
+Free key by email code, no card: https://market-insight-global.com/docs#get-access
 
 ## Free key (no card)
 

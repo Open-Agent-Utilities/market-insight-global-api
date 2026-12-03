@@ -1,6 +1,6 @@
 # Connect MIG over MCP
 
-[Get a MIG API key](https://market-insight-global.com/docs-page#get-access). The configs below add the `Bearer` prefix. Supply the raw key when prompted or through the named environment variable. Keep the key out of project files and chat.
+[Get a MIG API key](https://market-insight-global.com/docs#get-access). The configs below add the `Bearer` prefix. Supply the raw key when prompted or through the named environment variable. Keep the key out of project files and chat.
 
 ## Codex
 
