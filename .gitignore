@@ -8,7 +8,7 @@ caddy.log
 __pycache__/
 *.pyc
 .env
-
-# Generated output
 mail/
 *.eml
+.pytest_cache/
+.venv/

@@ -3,14 +3,17 @@
 Python client for [Market Insight Global](https://market-insight-global.com) financial data APIs.
 
 ```python
-pip install mig-data
+pip install ./sdks/mig_data
 ```
 
 ## Free key (no card)
 
 ```python
-from mig_data import request_free_key
-key = request_free_key("you@example.com")
+from getpass import getpass
+from mig_data import begin_free_key_signup, confirm_free_key_signup
+
+challenge = begin_free_key_signup("you@example.com")
+key = confirm_free_key_signup(challenge, getpass("Email verification code: "))
 ```
 
 ## Usage

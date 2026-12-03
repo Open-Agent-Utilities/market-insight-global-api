@@ -9,7 +9,8 @@ from . import sec_insiders as sec
 
 UPDATES_DESCRIPTION = "List new SEC Form 4 and 4/A filings after a saved accession cursor for one issuer."
 UPDATES_LIMIT = 20
-UPDATES_CURSOR_PATTERN = f"^{sec.ACCESSION.pattern}$"
+EMPTY_CURSOR = "observed-empty"
+UPDATES_CURSOR_PATTERN = f"^(?:{sec.ACCESSION.pattern}|{EMPTY_CURSOR})$"
 HOLDINGS_DESCRIPTION = "Compare holdings reported in the two latest original SEC Form 13F-HR periods for one manager CIK."
 UPDATES_SCHEMA = {
     "type":"object","required":["issuer"],"additionalProperties":False,
@@ -96,39 +97,50 @@ def _issuer_rows(payload,cik,forms):
         raise sec.SourceUnavailable from None
 
 
-def update_page(rows,cursor,limit):
+def update_page(rows,cursor,limit, *, after_empty=False):
+    if cursor == EMPTY_CURSOR:
+        after_empty, cursor = True, None
     if not rows:
         return {"status":"cursor_outside_coverage" if cursor else "no_recent_filings",
                 "filings":[],"next_cursor":None,"has_more":None if cursor else False}
     newest=rows[-1]["accession"]
     if cursor is None:
-        return {"status":"initialized","filings":[],"next_cursor":newest,"has_more":False}
-    known={row["accession"]:index for index,row in enumerate(rows)}
-    if cursor not in known:
-        return {"status":"cursor_outside_coverage","filings":[],"next_cursor":None,"has_more":None}
-    after=rows[known[cursor]+1:]
+        if not after_empty:
+            return {"status":"initialized","filings":[],"next_cursor":newest,"has_more":False}
+        after=rows
+    else:
+        known={row["accession"]:index for index,row in enumerate(rows)}
+        if cursor not in known:
+            return {"status":"cursor_outside_coverage","filings":[],"next_cursor":None,"has_more":None}
+        after=rows[known[cursor]+1:]
     batch=after[:limit]
     return {"status":"updates" if batch else "no_later_indexed_filings","filings":batch,
             "next_cursor":batch[-1]["accession"] if batch else cursor,"has_more":len(after)>limit}
 
 
-def form4_page(payload, cik, cursor, limit):
+def form4_page(payload, cik, cursor, limit, *, after_empty=False):
     name, rows, unusable = _issuer_rows(payload, cik, sec.FORMS)
     if unusable:
         return name, {"status": "index_incomplete", "filings": [], "next_cursor": cursor,
                       "has_more": None, "unusable_index_rows": unusable}
-    return name, update_page(rows, cursor, limit)
+    return name, update_page(rows, cursor, limit, after_empty=after_empty)
+
+
+def external_checkpoint(page):
+    if page["status"] == "no_recent_filings":
+        return {**page, "next_cursor": EMPTY_CURSOR}
+    return page
 
 
 async def updates(edgar,issuer,cursor,limit):
-    if cursor is not None and not _accession(cursor):
-        raise ValueError("Send a SEC accession cursor.")
+    if cursor not in (None, EMPTY_CURSOR) and not _accession(cursor):
+        raise ValueError("Send a SEC accession or observed-empty cursor.")
     async with httpx.AsyncClient(headers={"User-Agent":sec.USER_AGENT},timeout=6,follow_redirects=False) as client:
         cik=await edgar.cik(client,issuer)
         source=f"{sec.SEC_DATA}/submissions/CIK{cik}.json"
         name, page = form4_page(await edgar.json(client, source), cik, cursor, limit)
     return {"issuer":{"cik":cik,"name":name},"source_url":source,"coverage":"recent_index_by_acceptance_time",
-            "observed_utc":datetime.now(timezone.utc).isoformat(timespec="seconds"),**page}
+            "observed_utc":datetime.now(timezone.utc).isoformat(timespec="seconds"),**external_checkpoint(page)}
 
 
 def _xml(raw):

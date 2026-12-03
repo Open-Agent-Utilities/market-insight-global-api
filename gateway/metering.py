@@ -11,6 +11,8 @@ import time
 from datetime import datetime, timezone
 from pathlib import Path
 
+from verified_free_keys import VerifiedFreeKeys
+
 DEFAULT_DB = os.environ.get("MIG_DB_PATH", str(Path(__file__).resolve().parents[1] / "data" / "metering.db"))
 
 TIERS = {
@@ -38,6 +40,10 @@ class MeteringDB:
         self._lock = threading.Lock()
         self._local = threading.local()
         self._migrate()
+        self.verified_keys = VerifiedFreeKeys(
+            self._path, "mig_", legacy_adoption_enabled=True,
+        )
+        self.verified_keys.initialize()
 
     @property
     def conn(self) -> sqlite3.Connection:
@@ -105,24 +111,26 @@ class MeteringDB:
         return raw
 
     def lookup(self, raw_key: str) -> sqlite3.Row | None:
-        h = self._hash(raw_key)
-        row = self.conn.execute(
-            "SELECT key_hash,tier,active FROM api_keys WHERE key_hash=?", (h,)
-        ).fetchone()
-        return row
+        return self.verified_keys.lookup_on(self.conn, raw_key)
 
     def deactivate(self, raw_key: str) -> bool:
-        h = self._hash(raw_key)
         with self._lock, self.conn as c:
-            cur = c.execute("UPDATE api_keys SET active=0 WHERE key_hash=?", (h,))
-            return cur.rowcount > 0
+            c.execute("BEGIN IMMEDIATE")
+            row = self.verified_keys.lookup_on(c, raw_key)
+            if row is None:
+                return False
+            c.execute("UPDATE api_keys SET active=0 WHERE key_hash=?", (row["key_hash"],))
+        return True
 
     def set_tier(self, raw_key: str, tier: str) -> bool:
         assert tier in TIERS
-        h = self._hash(raw_key)
         with self._lock, self.conn as c:
-            cur = c.execute("UPDATE api_keys SET tier=?,active=1 WHERE key_hash=?", (tier, h))
-            return cur.rowcount > 0
+            c.execute("BEGIN IMMEDIATE")
+            row = self.verified_keys.lookup_on(c, raw_key)
+            if row is None:
+                return False
+            c.execute("UPDATE api_keys SET tier=?,active=1 WHERE key_hash=?", (tier, row["key_hash"]))
+        return True
 
     # ---- quota accounting -----------------------------------------------
     @staticmethod

@@ -1,6 +1,6 @@
 {
   "name": "mig-financial-data",
-  "description": "FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets and GDP vintage revision comparisons.",
+  "description": "FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets, saved issuer watches, and GDP vintage revision comparisons.",
   "server": {
     "transport": "streamable-http",
     "base_url": "https://market-insight-global.com",
@@ -12,6 +12,157 @@
     "url": "https://market-insight-global.com/mcp"
   },
   "tools": [
+    {
+      "name": "mig_sec_watch_register",
+      "description": "Save up to five SEC issuers in an owned Form 4 and 8-K watch. The first successful check establishes each baseline.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "issuers": {
+            "items": {
+              "maxLength": 16,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 5,
+            "minItems": 1,
+            "title": "Issuers",
+            "type": "array"
+          }
+        },
+        "required": [
+          "issuers"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "mig_sec_watch_check",
+      "description": "Check one owned SEC watch for new Form 4 and 8-K filings and save the events for replay.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "watch_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Watch Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "watch_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "mig_sec_watch_replay",
+      "description": "Replay saved, source-linked SEC filing events for one owned watch without reading EDGAR.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "watch_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Watch Id",
+            "type": "string"
+          },
+          "cursor": {
+            "anyOf": [
+              {
+                "pattern": "^[a-f0-9]{32}\\.[0-9]{1,15}$",
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "default": null,
+            "title": "Cursor"
+          },
+          "limit": {
+            "default": 25,
+            "maximum": 50,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "watch_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "mig_sec_watch_delete",
+      "description": "Delete one owned SEC watch and its saved filing events.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "watch_id": {
+            "pattern": "^[a-f0-9]{32}$",
+            "title": "Watch Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "watch_id"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "mig_fred_vintage",
+      "description": "Read quarterly US GDP as available on a chosen date, with ALFRED vintage and BEA release provenance.",
+      "inputSchema": {
+        "additionalProperties": false,
+        "properties": {
+          "as_of": {
+            "maxLength": 10,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "As Of",
+            "type": "string"
+          },
+          "observation_start": {
+            "maxLength": 10,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Observation Start",
+            "type": "string"
+          },
+          "observation_end": {
+            "maxLength": 10,
+            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
+            "title": "Observation End",
+            "type": "string"
+          },
+          "series_id": {
+            "const": "GDP",
+            "default": "GDP",
+            "title": "Series Id",
+            "type": "string"
+          },
+          "limit": {
+            "default": 24,
+            "maximum": 40,
+            "minimum": 1,
+            "title": "Limit",
+            "type": "integer"
+          },
+          "offset": {
+            "default": 0,
+            "maximum": 40,
+            "minimum": 0,
+            "title": "Offset",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "as_of",
+          "observation_start",
+          "observation_end"
+        ],
+        "type": "object"
+      }
+    },
     {
       "name": "mig_fred_revision_compare",
       "description": "Compare two ALFRED GDP vintages and identify revised, new, missing and unchanged quarterly observations.",
@@ -57,6 +208,34 @@
         ],
         "title": "Request",
         "type": "object"
+      }
+    },
+    {
+      "name": "mig_sec_earnings_compare",
+      "description": "Compare Apple or Microsoft quarterly GAAP revenue and diluted EPS from two original SEC 8-K earnings exhibits.",
+      "inputSchema": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "issuer",
+          "previous_accession",
+          "current_accession"
+        ],
+        "properties": {
+          "issuer": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 16
+          },
+          "previous_accession": {
+            "type": "string",
+            "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$"
+          },
+          "current_accession": {
+            "type": "string",
+            "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$"
+          }
+        }
       }
     },
     {
@@ -244,7 +423,7 @@
           },
           "cursor": {
             "type": "string",
-            "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$"
+            "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
           },
           "limit": {
             "type": "integer",
@@ -274,7 +453,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$"
+                "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
               },
               {
                 "type": "null"
@@ -309,7 +488,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$"
+                "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
               },
               {
                 "type": "null"
@@ -320,7 +499,7 @@
             "anyOf": [
               {
                 "type": "string",
-                "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$"
+                "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
               },
               {
                 "type": "null"
@@ -410,6 +589,15 @@
             "pattern": "^[0-9]{1,10}$"
           }
         }
+      }
+    },
+    {
+      "name": "mig_quota_status",
+      "description": "Read this key's monthly limit, remaining calls, and next UTC reset. Free to call even at zero balance.",
+      "inputSchema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
       }
     }
   ],

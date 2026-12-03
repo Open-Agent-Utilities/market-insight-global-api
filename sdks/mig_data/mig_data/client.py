@@ -1,30 +1,29 @@
 """Sync + async HTTP clients for the MIG API."""
 from __future__ import annotations
 
-import json as _json
-import urllib.request as _ur
-from typing import Any
+from typing import Callable
 
 import httpx
 
 from .exceptions import MIGError, AuthError, QuotaExceeded
 
 DEFAULT_BASE = "https://market-insight-global.com"
+_USER_AGENT = "mig-data-python/1.1"
 
 
 def _handle(resp: httpx.Response) -> dict:
-    if resp.status_code in (401, 403):
+    if resp.status_code in (401, 403, 429):
         try:
             detail = resp.json().get("detail", {})
-        except Exception:
+        except (ValueError, AttributeError):
             detail = {}
-        raise AuthError(str(detail.get("message", resp.text[:200])))
-    if resp.status_code == 429:
-        try:
-            detail = resp.json().get("detail", {})
-        except Exception:
-            detail = {}
-        raise QuotaExceeded(str(detail.get("message", "quota")), detail)
+        if not isinstance(detail, dict):
+            detail = {"message": str(detail)}
+        if resp.status_code == 429:
+            if retry_after := resp.headers.get("Retry-After"):
+                detail.setdefault("retry_after", retry_after)
+            raise QuotaExceeded(str(detail.get("message", "Rate limit reached.")), detail)
+        raise AuthError(str(detail.get("message", "Invalid or disabled API key.")))
     resp.raise_for_status()
     return resp.json()
 
@@ -40,7 +39,7 @@ class MIGClient:
     def __init__(self, api_key: str, base_url: str = DEFAULT_BASE, timeout: float = 30.0):
         self._base = base_url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {api_key}",
-                         "User-Agent": f"mig-data-python/1.0"}
+                         "User-Agent": _USER_AGENT}
         self._timeout = timeout
 
     def _get(self, path: str, params: dict | None = None) -> dict:
@@ -67,7 +66,7 @@ class AsyncMIGClient:
     def __init__(self, api_key: str, base_url: str = DEFAULT_BASE, timeout: float = 30.0):
         self._base = base_url.rstrip("/")
         self._headers = {"Authorization": f"Bearer {api_key}",
-                         "User-Agent": "mig-data-python/1.0"}
+                         "User-Agent": _USER_AGENT}
         self._timeout = timeout
 
     async def _get(self, path: str, params: dict | None = None) -> dict:
@@ -88,11 +87,33 @@ class AsyncMIGClient:
         return await self._get("/v1/news/sentiment", {"hours": hours})
 
 
-def request_free_key(email: str, base_url: str = DEFAULT_BASE) -> str:
-    """Self-serve: obtain a free-tier key via email (rate limited 1/email/day)."""
-    body = _json.dumps({"email": email}).encode()
-    req = _ur.Request(base_url + "/keys/self-serve", data=body,
-                      headers={"Content-Type": "application/json",
-                               "User-Agent": "mig-data-python/1.0"}, method="POST")
-    with _ur.urlopen(req, timeout=30) as resp:
-        return _json.loads(resp.read())["data"]["api_key"]
+def _signup_field(base_url: str, suffix: str, data: dict, field: str) -> str:
+    with httpx.Client(timeout=30, headers={"User-Agent": _USER_AGENT}) as client:
+        response = client.post(base_url.rstrip("/") + "/keys/self-serve" + suffix, json=data)
+    result = _handle(response)
+    try:
+        value = result["data"][field]
+    except (TypeError, KeyError) as error:
+        raise MIGError("Unexpected response from MIG key signup.") from error
+    if not isinstance(value, str) or not value:
+        raise MIGError("Unexpected response from MIG key signup.")
+    return value
+
+
+def begin_free_key_signup(email: str, base_url: str = DEFAULT_BASE) -> str:
+    """Send an email verification code and return its challenge ID."""
+    return _signup_field(base_url, "", {"email": email}, "challenge_id")
+
+
+def confirm_free_key_signup(challenge_id: str, code: str, base_url: str = DEFAULT_BASE) -> str:
+    """Exchange the challenge ID and its emailed code for a product key."""
+    return _signup_field(base_url, "/confirm", {"challenge_id": challenge_id, "code": code}, "api_key")
+
+
+def request_free_key(email: str, base_url: str = DEFAULT_BASE, *,
+                     read_code: Callable[[str], str] | None = None) -> str:
+    """Request a key, using read_code(challenge_id) to retrieve the emailed code."""
+    if read_code is None:
+        raise MIGError("Use begin_free_key_signup and confirm_free_key_signup, or supply read_code.")
+    challenge_id = begin_free_key_signup(email, base_url)
+    return confirm_free_key_signup(challenge_id, read_code(challenge_id), base_url)

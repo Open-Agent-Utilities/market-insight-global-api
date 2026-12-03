@@ -31,30 +31,142 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 <main>
 <h1>Quickstart</h1>
 <p>Base URL: <code>https://market-insight-global.com</code></p>
-<p>All endpoints require <code>Authorization: Bearer &lt;YOUR_KEY&gt;</code>. Get a free key below.</p>
+<p>All endpoints require <code>Authorization: Bearer &lt;YOUR_KEY&gt;</code>. Use your existing product key.</p>
 
 <h2 id="get-access">Getting a free key</h2>
-<p><b>Instant self-serve:</b> enter your email, get a free key on the spot (500 calls/month, no card).</p>
-<div style="display:flex;gap:8px;max-width:520px">
-<input id="ks-email" type="email" placeholder="you@example.com" style="flex:1;padding:10px;border:1px solid #cbd5e1;border-radius:6px">
-<button onclick="getKey()" id="ks-btn" style="padding:10px 16px;background:#2563eb;color:#fff;border:0;border-radius:6px;cursor:pointer">Get my key</button>
-</div>
-<pre id="ks-result" style="display:none"></pre>
+<p>Before requesting a code, review the <a href="/terms">service terms</a> and <a href="/privacy">data handling information</a>.</p>
+<style>
+#verified-key-start button,#verified-key-confirm button{background:#16474a;color:#fff;border:0;border-radius:6px;padding:10px 14px;cursor:pointer}
+#verified-key-start input:not([type=checkbox]),#verified-key-confirm input{box-sizing:border-box;width:min(100%,26rem)}
+#verified-key-start input[type=checkbox]{width:auto}
+#verified-key-result{white-space:pre-wrap;overflow-wrap:anywhere}
+</style>
+<section aria-label="Verified free key signup">
+<p>We’ll email you a one-time code to issue or replace a free API key.</p>
+<p>Look for the code from <code>access@verify.market-insight-global.com</code> (Open Agent Utilities). If you already have a working key, you can keep using it until you confirm a replacement.</p>
+<p>The free allowance is per verified email address on this product. Plus-tagged addresses are treated as distinct addresses.</p>
+<form id="verified-key-start">
+  <p><label for="verified-key-email">Email address</label><br>
+    <input id="verified-key-email" type="email" required autocomplete="email" maxlength="254"></p>
+  <details>
+    <summary>Recover an older key</summary>
+    <p>Enter your old key to keep its quota and saved data. If this email has only been used for an older, unverified key, you can start a separate account.</p>
+    <p><label for="verified-key-legacy">Existing API key</label><br>
+      <input id="verified-key-legacy" type="password" maxlength="128" autocomplete="off"></p>
+    <p><label><input id="verified-key-fresh" type="checkbox"> Start a separate account</label></p>
+  </details>
+  <p><button type="submit">Email a code</button></p>
+</form>
+<form id="verified-key-confirm" hidden>
+  <p><label for="verified-key-code">Verification code</label><br>
+    <input id="verified-key-code" type="text" required maxlength="32" autocomplete="one-time-code" spellcheck="false"></p>
+  <p><button type="submit">Verify and get key</button> <button id="verified-key-restart" type="button">Start over</button></p>
+</form>
+<p id="verified-key-message" role="status" aria-live="polite"></p>
+<pre id="verified-key-result" hidden tabindex="0" aria-label="Your new API key"></pre>
+<details>
+  <summary>Request a key from an agent or script</summary>
+  <p>POST a JSON object with <code>email</code> to <code>/keys/self-serve</code>. With the returned
+    <code>data.challenge_id</code> and the code from your mailbox, POST <code>challenge_id</code> and
+    <code>code</code> to <code>/keys/self-serve/confirm</code>. Save <code>data.api_key</code>
+    and use it in the <code>Authorization: Bearer</code> header. Verified recovery replaces the
+    previous verified key and keeps its remaining quota.</p>
+</details>
+</section>
 <script>
-async function getKey(){
- const b=document.getElementById('ks-btn'); b.disabled=true; b.textContent='Issuing…';
- const email=document.getElementById('ks-email').value;
- const r=await fetch('/keys/self-serve',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email})});
- const j=await r.json();
- const out=document.getElementById('ks-result');
- out.style.display='block';
- if(j.ok){out.textContent='Your API key (save it now):\n'+j.data.api_key+'\n\nQuota: '+j.data.quota+' calls/month';}
- else{out.textContent='Error: '+(j.detail&&(j.detail.message||j.detail.error)||JSON.stringify(j));}
- b.disabled=false; b.textContent='Get my key';
-}
+(() => {
+  const start = document.getElementById("verified-key-start");
+  const confirm = document.getElementById("verified-key-confirm");
+  const email = document.getElementById("verified-key-email");
+  const legacy = document.getElementById("verified-key-legacy");
+  const fresh = document.getElementById("verified-key-fresh");
+  const code = document.getElementById("verified-key-code");
+  const message = document.getElementById("verified-key-message");
+  const result = document.getElementById("verified-key-result");
+  let challenge;
+  const errors = {
+    invalid_email: "Enter a valid email address.",
+    verification_rate_limited: "Please wait before requesting another code.",
+    verification_daily_limit: "Today’s verification email limit has been reached. Try again after midnight UTC.",
+    verification_invalid: "The code is invalid, expired or already used.",
+    key_recovery_unavailable: "This account or key could not be recovered.",
+    verified_account_already_exists: "This email already has a verified key. Start over without the separate-account option to replace it.",
+    legacy_recovery_choice_required: "To keep your older key’s quota and data, start over and provide it. You can also choose to start a separate account.",
+    invalid_recovery_choice: "Provide an existing key or choose to start a separate account."
+  };
+  async function post(url, body) {
+    const response = await fetch(url, {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(body),
+    });
+    const output = await response.json();
+    if (!response.ok) {
+      const wait = output.detail?.retry_after_seconds;
+      if (response.status === 429 && Number.isSafeInteger(wait) && wait > 0) {
+        const minutes = Math.ceil(wait / 60);
+        throw new Error(`Try again in about ${minutes} minute${minutes === 1 ? "" : "s"}.`);
+      }
+      throw new Error(errors[output.detail?.error] || "Verification is temporarily unavailable.");
+    }
+    return output.data;
+  }
+  function reset() {
+    challenge = undefined;
+    code.value = "";
+    result.textContent = "";
+    result.hidden = true;
+    message.textContent = "";
+    confirm.hidden = true;
+    start.hidden = false;
+    email.focus();
+  }
+  document.getElementById("verified-key-restart").addEventListener("click", reset);
+  start.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    message.textContent = "Requesting a verification code…";
+    result.textContent = "";
+    result.hidden = true;
+    try {
+      const body = {email: email.value.trim()};
+      if (legacy.value) body.legacy_key = legacy.value.trim();
+      if (fresh.checked) body.start_fresh = true;
+      challenge = (await post("/keys/self-serve", body)).challenge_id;
+      legacy.value = "";
+      start.hidden = true;
+      confirm.hidden = false;
+      message.textContent = "Check your inbox and enter the code within 15 minutes.";
+      code.focus();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+  confirm.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    const button = event.submitter;
+    button.disabled = true;
+    message.textContent = "Verifying your code…";
+    try {
+      const data = await post("/keys/self-serve/confirm", {challenge_id: challenge, code: code.value.trim()});
+      challenge = undefined;
+      code.value = "";
+      confirm.hidden = true;
+      message.textContent = "Copy your new API key now and save it somewhere secure.";
+      result.textContent = data.api_key;
+      result.hidden = false;
+      result.focus();
+    } catch (error) {
+      message.textContent = error.message;
+    } finally {
+      button.disabled = false;
+    }
+  });
+})();
 </script>
-<div class="note">Keys are issued per email address. One free key per address; re-requesting from the same address reissues the same key.</div>
-
 <h2>Envelopes</h2>
 <pre>
 {
@@ -69,35 +181,38 @@ async function getKey(){
 
 <h2>Rate limiting</h2>
 <table>
-<tr><th>Tier</th><th>Monthly quota</th><th>Freshness</th><th>Symbols/req</th></tr>
-<tr><td>Free</td><td>500</td><td>24h</td><td>3</td></tr>
+<tr><th>Tier</th><th>Monthly quota</th><th>Quote cache</th><th>Symbols/req</th></tr>
+<tr><td>Free</td><td>500</td><td>15 min</td><td>3</td></tr>
 <tr><td>Builder</td><td>50,000</td><td>15 min</td><td>12</td></tr>
 <tr><td>Pro</td><td>500,000</td><td>5 min</td><td>12</td></tr>
-<tr><td>Institutional</td><td>Unmetered*</td><td>5 min</td><td>12</td></tr>
+<tr><td>Institutional inquiry</td><td>Contact support for a separate arrangement</td></tr>
 </table>
 <p>*fair use. Response headers <code>X-QuotaRemaining</code> and <code>X-MIG-Tier</code> accompany every metered response.</p>
 
 <h2>Endpoints</h2>
 <p><span class="method">GET</span> <b>/v1/macro/series</b> — Parameters: <code>dataset</code> (CPI | RATE | GDP | UNEMPLOYMENT), <code>limit</code> (max 24 on free, 240 on paid). Sourced from FRED (Federal Reserve Economic Data).</p>
 <p><span class="method">GET</span> <b>/v1/markets/snapshot</b> — Parameter: <code>symbols</code> (comma-separated, max 3 free / 12 paid). Quotes from public Yahoo Finance data, normalized envelope.</p>
-<p><span class="method">GET</span> <b>/v1/analytics/yield-curve</b> — Parameter: <code>country</code> (US implemented). Returns tenor points + <code>flags.flat_within_10bps</code> and <code>flags.inverted_3m_vs_long</code>.</p>
-<p><span class="method">GET</span> <b>/v1/news/sentiment</b> — Parameters: <code>hours</code> (max 168). Headlines from finance RSS feeds; lexicon-scored; returns aggregate gauge + top items.</p>
+<p><span class="method">GET</span> <b>/v1/analytics/yield-curve</b> — Parameter: <code>country</code> (US implemented). Returns tenor points. The flat and inversion flags compare 3-month and 30-year yields and are null when either quote is missing.</p>
+<p><span class="method">GET</span> <b>/v1/news/sentiment</b> — Parameters: <code>hours</code> (max 168). Scores dated finance headlines published within the requested window.</p>
 
 <h2>Python SDK</h2>
 <pre>
-pip install mig-data
+# From the MIG source repository
+python -m pip install ./sdks/mig_data
 
-from mig_data import MIGClient
-client = MIGClient(api_key="mig_YOUR_KEY")
-curve = client.yield_curve(country="US")
-print(curve.flags)
+from getpass import getpass
+from mig_data import MIGClient, begin_free_key_signup, confirm_free_key_signup
+
+challenge = begin_free_key_signup("you@example.com")
+key = confirm_free_key_signup(challenge, getpass("Email verification code: "))
+curve = MIGClient(api_key=key).yield_curve(country="US")
+print(curve["data"]["flags"])
 </pre>
 <p>Async variant: <code>from mig_data import AsyncMIGClient</code>.
 MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for agent autodiscovery.</p>
 
 <h2>Payments</h2>
-<p>Upgrades happen through Stripe Checkout; on webhook receipt your existing key's tier is raised automatically
-(same key, new limits) — no key rotation needed.</p>
+<p>Paid checkout provisions a paid key through Stripe fulfillment. Contact support for questions about switching an existing account.</p>
 
 <section id="insider-transactions" tabindex="-1"><h2>SEC Form 4 insider transactions</h2>
 <p>Call <code>mig_insider_transactions</code> over MCP, or send the same JSON with your MIG key to <code>POST /v1/sec/insider-transactions</code>.</p>
@@ -115,11 +230,11 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
 <p>Send a legal name and optionally an exact GLEIF legal-jurisdiction code such as <code>BE</code> or <code>US-WA</code>. A country code matches records with that exact code. MIG examines the first 20 GLEIF results and returns up to five candidates whose legal names contain the query words. The receipt includes name-match reasons, city when available, registration status and record links.</p>
 <p><code>coverage.truncated</code> means the source or candidate limit left results out. With <code>no_match</code>, no candidates met the criteria in the evaluated results. <code>unavailable</code> means MIG could not check the source. Search alone leaves every candidate unconfirmed. Compare the records, then send your selected LEI to the <a href="#lei-lookup">exact LEI lookup</a>.</p></section>
 <section id="insider-updates" tabindex="-1"><h2>New Form 4 filings</h2>
-<p>Call <code>mig_insider_updates</code> or <code>POST /v1/sec/insider-transactions/updates</code> with one <code>issuer</code>. Save <code>next_cursor</code> from the first call and supply it as <code>cursor</code> next time. Use <code>has_more</code> to page in SEC acceptance-time order. The result lists filing metadata and amendments from the recent index. A filing backfilled before the saved checkpoint may be absent from this feed. An incomplete index leaves the cursor in place. An expired or foreign cursor reports <code>cursor_outside_coverage</code>.</p></section>
+<p>Call <code>mig_insider_updates</code> or <code>POST /v1/sec/insider-transactions/updates</code> with one <code>issuer</code>. Save <code>next_cursor</code> from the first call and supply it as <code>cursor</code> next time. Use <code>has_more</code> to page in SEC acceptance-time order. The result lists filing metadata and amendments from the recent index. If the stream is empty, the service returns <code>observed-empty</code> as its cursor. Save it to receive the first filing when it appears. A filing backfilled before the saved checkpoint may be absent from this feed. An incomplete index leaves the cursor in place. An expired or foreign cursor reports <code>cursor_outside_coverage</code>.</p></section>
 <section id="8k-updates" tabindex="-1"><h2>SEC 8-K updates</h2>
 <p>Call <code>mig_8k_updates</code> over MCP, or send the same JSON with your MIG key to <code>POST /v1/sec/8k/updates</code>.</p>
 <pre><code>{"issuer":"TRIP","limit":10}</code></pre>
-<p>Send one ticker or SEC CIK. Omit <code>cursor</code> on the first request to save the newest covered accession. On later calls, pass <code>next_cursor</code> as <code>cursor</code> for the same issuer. Use <code>has_more</code> to read more pages, up to 25 filings per call.</p>
+<p>Send one ticker or SEC CIK. Omit <code>cursor</code> on the first request to save the newest covered accession. On later calls, pass <code>next_cursor</code> as <code>cursor</code> for the same issuer. A stream with no recent filings returns the <code>observed-empty</code> cursor. Use <code>has_more</code> to read more pages, up to 25 filings per call.</p>
 <p>The receipt gives each filing's SEC acceptance time, original filing index and reported item codes. An amendment includes the earlier accession when a tagged description names the original filing date and only one earlier original 8-K matches it. Otherwise amendment linkage is unknown.</p>
 <p>The cursor covers the recent submissions index. An incomplete index returns the input cursor. A cursor outside coverage returns <code>cursor_outside_coverage</code>. A filing added before the saved checkpoint may be absent from this feed.</p></section>
 <section id="sec-updates" tabindex="-1"><h2>Poll Form 4 and 8-K together</h2>
@@ -130,14 +245,56 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
   "form8k_limit": 10
 }</code></pre>
 <p>MIG reads one recent EDGAR submissions index and returns separate <code>form4</code> and <code>form8k</code> pages. Each page has its own status, filings, and <code>has_more</code>. Omit a stream's cursor on the first request to start at its newest covered accession. After processing a page, save that stream's <code>next_cursor</code> and pass it back as <code>form4_cursor</code> or <code>form8k_cursor</code>.</p>
-<p>An incomplete stream keeps its input cursor. Its unusable row count can be <code>null</code> if its index columns cannot be read. A stream whose cursor is outside coverage reports <code>cursor_outside_coverage</code>, and the other stream can still advance. If <code>has_more</code> is <code>null</code>, check the page status before retrying or starting again. To start that stream again at the newest covered accession, omit its cursor. If the shared SEC index is unavailable, the request returns HTTP 503. Each limit defaults to 10 and can be set independently, up to 20 for Form 4 and 25 for 8-K.</p>
+<p>A stream with no recent filings returns <code>observed-empty</code>. Pass it back to receive its first filing. An incomplete stream keeps its input cursor. Its unusable row count can be <code>null</code> if its index columns cannot be read. A stream whose cursor is outside coverage reports <code>cursor_outside_coverage</code>, and the other stream can still advance. If <code>has_more</code> is <code>null</code>, check the page status before retrying or starting again. To start that stream again at the newest covered accession, omit its cursor. If the shared SEC index is unavailable, the request returns HTTP 503. Each limit defaults to 10 and can be set independently, up to 20 for Form 4 and 25 for 8-K.</p>
+</section>
+<section id="fred-vintage" tabindex="-1"><h2>Read quarterly GDP as of a date</h2>
+<p>Call <code>mig_fred_vintage</code> over MCP, or send the same JSON with your MIG key to <code>POST /v1/macro/fred-vintage</code>.</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{
+  "series_id": "GDP",
+  "as_of": "2025-02-27",
+  "observation_start": "2024-10-01",
+  "observation_end": "2024-10-01"
+}</code></pre>
+<p>Dates are inclusive UTC calendar dates. Supply up to ten years of observations ending on or before the snapshot date. The result uses decimal strings in billions of US dollars at a seasonally adjusted annual rate, with source links to ALFRED and BEA.</p>
+<p><code>empty</code> means the confirmed vintage had no observations in the requested period. <code>unavailable</code> means MIG could not confirm the requested vintage. For more rows, send the returned <code>next_offset</code> as <code>offset</code> with the same dates and <code>limit</code>.</p>
+</section>
+<section id="sec-earnings" tabindex="-1"><h2>Compare SEC earnings exhibits</h2>
+<p>Use MCP <code>mig_sec_earnings_compare</code> or <code>POST /v1/sec/earnings/compare</code> with your MIG key. Send two original Item 2.02 8-K accessions for Apple or Microsoft. Take them from the 8-K update or issuer watch replay and send the earlier filing first.</p>
+<pre style="white-space:pre-wrap;overflow-wrap:anywhere"><code>{
+  "issuer": "AAPL",
+  "previous_accession": "0000320193-26-000018",
+  "current_accession": "0000320193-26-000024"
+}</code></pre>
+<p>Each result gives quarterly GAAP revenue and diluted EPS changes with both official exhibit links, one-based source cell positions, reporting periods and units. Check each measure’s status. Inconclusive measures have a reason and no numeric change.</p>
+</section>
+<section id="sec-watch" tabindex="-1"><h2>Save an SEC issuer watch</h2>
+<p>Call <code>mig_sec_watch_register</code> or <code>POST /v1/sec/watch/register</code> with your MIG key and up to five tickers or CIKs. You can save up to five watches. Registering the same issuers again returns the same watch ID and replay start cursor.</p>
+<pre><code>{"issuers":["AAPL","MSFT","NVDA"]}</code></pre>
+<p>Send the returned <code>watch_id</code> to <code>mig_sec_watch_check</code> or <code>POST /v1/sec/watch/check</code>. The first successful check establishes a baseline for each issuer and form. Later calls save new filings with stable event IDs and EDGAR links. Check again when a stream sets <code>has_more</code>. A failed stream keeps its checkpoint. The tool attempts to parse one new Form 4 document per issuer and reports explicit gaps where detail is unavailable.</p>
+<p>Pass <code>watch_id</code> and your last processed <code>cursor</code> to <code>mig_sec_watch_replay</code> or <code>POST /v1/sec/watch/replay</code>. Start with the registration cursor and resume with the returned <code>next_cursor</code>. Up to 250 events are retained per watch. If <code>cursor_expired</code> is returned, the receipt supplies a <code>resume_cursor</code> for the oldest retained event.</p>
+<p>Your client runs the checks. If a filing checkpoint falls outside recent SEC coverage, save your replay results before calling <code>mig_sec_watch_delete</code> or <code>POST /v1/sec/watch/delete</code> with its <code>watch_id</code>. Register the issuers again to start fresh.</p>
 </section>
 <section id="holdings-compare" tabindex="-1"><h2>Quarterly Form 13F holdings</h2>
 <p>Call <code>mig_13f_compare</code> or <code>POST /v1/sec/13f/compare</code> with one manager <code>cik</code>. The comparison covers the two latest original public holdings filings for periods from March 2023 and lists visible amendments separately. Differences describe reported positions and values. The response includes both original filings and holds at most 100 detailed changes.</p></section>
+<section id="client-key-setup"><h2>Set up an agent key</h2>
+<p>Official MCP Registry record: <a href="https://registry.modelcontextprotocol.io/v0.1/servers/com.market-insight-global%2Fmig-financial-data/versions/latest"><code>com.market-insight-global/mig-financial-data</code></a>.</p>
+<p id="monthly-quota">Call <code>mig_quota_status</code> over MCP with <code>{}</code> to read your monthly limit, remaining calls, and next reset at midnight UTC on the first day of the month. The tool uses zero calls and works with an active key even when your balance is zero.</p>
+<p>Request a mailbox code at <code>POST /keys/self-serve</code> and send the challenge ID and code to <code>POST /keys/self-serve/confirm</code>. Save the raw key in your client under <code>MIG_API_KEY</code>. The HTTP request sends <code>Authorization: Bearer &lt;key&gt;</code>.</p>
+<p>The free plan has 500 metered calls per verified email address on this product each calendar month, resetting at midnight UTC. Confirming a replacement for the same verified free account retains its used quota and retires the previous key. Use the same verified free account to replace a lost key and retain its watchlists. A new account starts with a separate quota.</p></section>
+<section id="paid-key-recovery" tabindex="-1"><h2>Replace a paid MIG key</h2>
+<p>If you have an active Builder or Pro subscription, use the billing email from checkout.</p>
+<ol>
+<li>Send <code>email</code> as JSON to <code>POST /keys/paid-recovery</code>. If you have more than one subscription, include its <code>session_id</code> from checkout.</li>
+<li>Send the returned <code>data.challenge_id</code> and the emailed <code>code</code> to <code>POST /keys/paid-recovery/confirm</code>.</li>
+</ol>
+<p>On successful confirmation, save <code>data.api_key</code>. Recovery preserves the account’s quota and saved watches, and the previous key stops working. Contact support if your purchase needs manual recovery.</p>
+</section>
+
 </main>
 <footer>
 Market Insight Global · operated by Open Agents · support@market-insight-global.com<br>
 Data sourced from public feeds (FRED, Yahoo Finance, RSS publishers). Not investment advice.
+<p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
 </footer>
 </div></body>
 </html>

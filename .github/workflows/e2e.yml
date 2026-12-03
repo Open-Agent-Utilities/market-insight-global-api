@@ -3,20 +3,33 @@ on:
   schedule:
     - cron: "0 */6 * * *"
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   e2e:
     runs-on: ubuntu-latest
+    env:
+      MIG_E2E_API_KEY: ${{ secrets.MIG_E2E_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
-        with: {python-version: "3.11"}
-      - run: pip install mig-data
-      - run: |
+        with:
+          python-version: "3.11"
+      - run: python -m pip install ./sdks/mig_data
+      - run: python -m unittest discover -s sdks/mig_data/tests
+      - name: Check production with the monitoring key
+        if: env.MIG_E2E_API_KEY != ''
+        run: |
           python - <<'PY'
-          from mig_data import MIGClient, request_free_key
-          key = request_free_key("ci-e2e@market-insight-global.com")
-          c = MIGClient(api_key=key)
-          r = c.yield_curve()
-          assert r["ok"], r
-          print("E2E OK", [p["tenor"] for p in r["data"]["curve"]])
+          import os
+          from mig_data import MIGClient
+
+          result = MIGClient(api_key=os.environ["MIG_E2E_API_KEY"]).yield_curve()
+          if not result.get("ok") or not result.get("data", {}).get("curve"):
+              raise SystemExit("MIG yielded no usable curve observations.")
           PY
+      - name: Report missing monitoring key
+        if: env.MIG_E2E_API_KEY == ''
+        run: |
+          echo "::error::Set MIG_E2E_API_KEY to a dedicated monitoring key."
+          exit 1

@@ -2,12 +2,15 @@
 
 Macro & market data API for agents: FRED time series, live index/FX snapshots, yield-curve analytics, news sentiment.
 
-**Live instance:** https://market-insight-global.com (free tier: POST `/keys/self-serve` with an email → bearer key, no card)
+**Live instance:** https://market-insight-global.com (free tier: email-verified free key, no card)
 
 ## Quick start
 ```bash
-# free key
+# Request a one-time email code and save data.challenge_id.
 curl -X POST https://market-insight-global.com/keys/self-serve -H 'Content-Type: application/json' -d '{"email":"you@example.com"}'
+# Confirm with the returned challenge ID and the code from your mailbox.
+curl -X POST https://market-insight-global.com/keys/self-serve/confirm -H 'Content-Type: application/json' \
+  -d '{"challenge_id":"CHALLENGE_ID","code":"EMAIL_CODE"}'
 
 # MCP endpoint (streamable-HTTP JSON-RPC: initialize / tools/list / tools/call)
 curl -X POST https://market-insight-global.com/mcp -H 'Content-Type: application/json' \
@@ -18,7 +21,7 @@ curl -X POST https://market-insight-global.com/mcp -H 'Content-Type: application
 
 [Setup for Codex, VS Code, and GitHub Copilot](docs/mcp-install.md).
 
-Request a free product key using the Quick start command above. Set the environment variable `MIG_FINANCIAL_DATA_MCP_API_KEY` to the returned `data.api_key` value.
+Request a free product key using both signup steps above. Set the environment variable `MIG_FINANCIAL_DATA_MCP_API_KEY` to the returned `data.api_key` value.
 
 For Claude Code, merge this entry into your project's `.mcp.json` and launch the client from that environment.
 

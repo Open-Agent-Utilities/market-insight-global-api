@@ -115,8 +115,7 @@ def _source_date(value):
         return None
 
 
-async def _read_index(edgar, client, url, cik):
-    payload = await edgar.json(client, url)
+def indexed_periods(payload, cik):
     name = edgar_batch._issuer_name(payload, cik)
     try:
         recent = payload["filings"]["recent"]
@@ -150,6 +149,10 @@ async def _read_index(edgar, client, url, cik):
     except (KeyError, TypeError, ValueError):
         raise sec.SourceUnavailable from None
     return name, periods, incomplete, undated
+
+
+async def _read_index(edgar, client, url, cik):
+    return indexed_periods(await edgar.json(client, url), cik)
 
 
 def _quarter_bounds(periods, ends, index):

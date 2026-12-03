@@ -112,3 +112,22 @@ class CombinedUpdatesTests(IsolatedAsyncioTestCase):
                 await poll(reader)
             self.assertEqual(len(reader.index_reads), 1)
             self.assertEqual(reader.document_reads, [])
+
+    async def test_empty_stateless_checkpoints_retain_first_filings(self):
+        empty = both_forms()
+        recent = empty["filings"]["recent"]
+        for key in recent:
+            recent[key] = []
+        seed = await poll(CountingEdgar(empty), None, None)
+        form4 = seed["form4"]
+        form8k = seed["form8k"]
+        for page in (form4, form8k):
+            self.assertEqual(page["status"], "no_recent_filings")
+            self.assertEqual(page["next_cursor"], edgar_batch.EMPTY_CURSOR)
+        resumed = await poll(CountingEdgar(), form4["next_cursor"], form8k["next_cursor"], 1, 1)
+        self.assertEqual(resumed["form4"]["filings"][0]["accession"], FORM4[0])
+        self.assertEqual(resumed["form8k"]["filings"][0]["accession"], OLDER)
+        standalone4 = await edgar_batch.updates(CountingEdgar(), "TRIP", edgar_batch.EMPTY_CURSOR, 1)
+        standalone8 = await sec_8k.updates(CountingEdgar(), "TRIP", edgar_batch.EMPTY_CURSOR, 1)
+        self.assertEqual(standalone4["filings"], resumed["form4"]["filings"])
+        self.assertEqual(standalone8["filings"], resumed["form8k"]["filings"])
