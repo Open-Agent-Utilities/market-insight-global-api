@@ -1,7 +1,7 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
-<link rel="canonical" href="https://market-insight-global.com/docs-page">
+<link rel="canonical" href="https://market-insight-global.com/docs">
 <meta name="description" content="REST endpoints for macro series, snapshots and yield analytics">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -24,6 +24,16 @@ pre code{background:none;color:inherit;padding:0}
 .note{background:#fef9c3;border-left:3px solid #eab308;padding:10px 14px;border-radius:0 6px 6px 0;margin:12px 0;font-size:14px}
 .method{display:inline-block;font-weight:700;font-size:12px;background:#dcfce7;color:#166534;padding:2px 8px;border-radius:4px;margin-right:6px}
 footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b7280;font-size:13px}
+
+.mcp-setup{max-width:100%;margin:1.75rem 0}
+.mcp-setup h2{margin:0 0 .45rem}
+.mcp-setup details{margin:.5rem 0}
+.mcp-setup details p{margin:.4rem 0}
+.mcp-setup summary{cursor:pointer;font-weight:600;min-height:28px}
+.mcp-setup pre,.mcp-call pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.mcp-setup pre code,.mcp-call pre code{padding:0;background:transparent;color:inherit}
+.mcp-url{overflow-wrap:anywhere}
+.mcp-compatible{margin-top:.65rem}
 </style>
 </head>
 <body><div class="wrap">
@@ -33,7 +43,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 <p>Base URL: <code>https://market-insight-global.com</code></p>
 <p>All endpoints require <code>Authorization: Bearer &lt;YOUR_KEY&gt;</code>. Use your existing product key.</p>
 
-<h2 id="get-access">Getting a free key</h2>
+<h2>Getting a free key</h2>
 <p>Before requesting a code, review the <a href="/terms">service terms</a> and <a href="/privacy">data handling information</a>.</p>
 <style>
 #verified-key-start button,#verified-key-confirm button{background:#16474a;color:#fff;border:0;border-radius:6px;padding:10px 14px;cursor:pointer}
@@ -41,9 +51,55 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 #verified-key-start input[type=checkbox]{width:auto}
 #verified-key-result{white-space:pre-wrap;overflow-wrap:anywhere}
 </style>
-<section aria-label="Verified free key signup">
-<p>We’ll email you a one-time code to issue or replace a free API key.</p>
-<p>Look for the code from <code>access@verify.market-insight-global.com</code> (Open Agent Utilities). If you already have a working key, you can keep using it until you confirm a replacement.</p>
+<section class="mcp-setup" aria-labelledby="connect-agent">
+  <h2 id="connect-agent">Connect your agent</h2>
+  <p>MCP URL <code class="mcp-url">https://market-insight-global.com/mcp</code></p>
+  <p id='mcp-key-hint'>Replace <code>YOUR_KEY</code> with your free API key.</p>
+  <details>
+    <summary>Claude Code</summary>
+    <p>Run this command in your terminal.</p>
+    <pre tabindex="0" data-key-config><code>claude mcp add --transport http mig https://market-insight-global.com/mcp --header &quot;Authorization: Bearer YOUR_KEY&quot;</code></pre>
+  </details>
+  <details>
+    <summary>Cursor</summary>
+    <p>Add this server to your Cursor <code>mcp.json</code>.</p>
+    <pre tabindex="0" data-key-config><code>{
+  &quot;mcpServers&quot;: {
+    &quot;mig&quot;: {
+      &quot;url&quot;: &quot;https://market-insight-global.com/mcp&quot;,
+      &quot;headers&quot;: {
+        &quot;Authorization&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  <details>
+    <summary>Claude Desktop</summary>
+    <p>With Node.js installed, add this server to <code>claude_desktop_config.json</code> and restart Claude Desktop.</p>
+    <pre tabindex="0" data-key-config><code>{
+  &quot;mcpServers&quot;: {
+    &quot;mig&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [
+        &quot;-y&quot;,
+        &quot;mcp-remote&quot;,
+        &quot;https://market-insight-global.com/mcp&quot;,
+        &quot;--header&quot;,
+        &quot;Authorization:${AUTH_HEADER}&quot;
+      ],
+      &quot;env&quot;: {
+        &quot;AUTH_HEADER&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  <p><strong>Start here</strong> with <code>mig_snapshot</code>.</p><p><code>mig_snapshot</code> takes no MCP arguments and returns quotes for SPY, QQQ and BTC-EUR. The REST endpoint also accepts a custom <code>symbols</code> list.</p>
+</section>
+<section id="get-access" aria-label="Verified free key signup">
+<p>We’ll email you an eight-character code to issue or replace a free API key.</p>
+<p>Look for the code from <code>access@verify.market-insight-global.com</code> (Market Insight Global). If you already have a working key, you can keep using it until you confirm a replacement.</p>
 <p>The free allowance is per verified email address on this product. Plus-tagged addresses are treated as distinct addresses.</p>
 <form id="verified-key-start">
   <p><label for="verified-key-email">Email address</label><br>
@@ -64,6 +120,14 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 </form>
 <p id="verified-key-message" role="status" aria-live="polite"></p>
 <pre id="verified-key-result" hidden tabindex="0" aria-label="Your new API key"></pre>
+<section id="mcp-first-call" class="mcp-call" hidden aria-labelledby="mcp-first-call-title">
+  <h2 id="mcp-first-call-title">Make your first call</h2>
+  <p>Run <code>mig_snapshot</code> from your MCP client, or try it in your terminal.</p>
+  <pre tabindex="0" data-key-config><code>curl https://market-insight-global.com/mcp \
+  -H &quot;Authorization: Bearer YOUR_KEY&quot; \
+  -H &quot;Content-Type: application/json&quot; \
+  --data &#x27;{&quot;jsonrpc&quot;:&quot;2.0&quot;,&quot;id&quot;:1,&quot;method&quot;:&quot;tools/call&quot;,&quot;params&quot;:{&quot;name&quot;:&quot;mig_snapshot&quot;,&quot;arguments&quot;:{}}}&#x27;</code></pre>
+</section>
 <details>
   <summary>Request a key from an agent or script</summary>
   <p>POST a JSON object with <code>email</code> to <code>/keys/self-serve</code>. With the returned
@@ -83,12 +147,29 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
   const code = document.getElementById("verified-key-code");
   const message = document.getElementById("verified-key-message");
   const result = document.getElementById("verified-key-result");
+  const setup = document.querySelector(".mcp-setup");
+  const hint = document.getElementById("mcp-key-hint");
+  const hintText = hint.textContent;
+  const firstCall = document.getElementById("mcp-first-call");
+  const restart = document.getElementById("verified-key-restart");
+  const snippets = Array.from(document.querySelectorAll("[data-key-config] code"),
+    (node) => [node, node.textContent]);
   let challenge;
+
+  function showSetup(key) {
+    for (const [node, template] of snippets) {
+      node.textContent = template.replace("YOUR_KEY", key || "YOUR_KEY");
+    }
+    hint.textContent = key ? "Your key is filled in below. Keep this configuration private." : hintText;
+    firstCall.hidden = !key;
+    if (key) firstCall.before(setup);
+    else document.getElementById("get-access").before(setup);
+  }
   const errors = {
     invalid_email: "Enter a valid email address.",
     verification_rate_limited: "Please wait before requesting another code.",
     verification_daily_limit: "Today’s verification email limit has been reached. Try again after midnight UTC.",
-    verification_invalid: "The code is invalid, expired or already used.",
+    verification_invalid: "The code is incorrect, expired or already used. Check it or select Start over to request a new one.",
     key_recovery_unavailable: "This account or key could not be recovered.",
     verified_account_already_exists: "This email already has a verified key. Start over without the separate-account option to replace it.",
     legacy_recovery_choice_required: "To keep your older key’s quota and data, start over and provide it. You can also choose to start a separate account.",
@@ -116,12 +197,13 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
     code.value = "";
     result.textContent = "";
     result.hidden = true;
+    showSetup();
     message.textContent = "";
     confirm.hidden = true;
     start.hidden = false;
     email.focus();
   }
-  document.getElementById("verified-key-restart").addEventListener("click", reset);
+  restart.addEventListener("click", reset);
   start.addEventListener("submit", async (event) => {
     event.preventDefault();
     const button = event.submitter;
@@ -129,6 +211,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
     message.textContent = "Requesting a verification code…";
     result.textContent = "";
     result.hidden = true;
+    showSetup();
     try {
       const body = {email: email.value.trim()};
       if (legacy.value) body.legacy_key = legacy.value.trim();
@@ -149,6 +232,7 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
     event.preventDefault();
     const button = event.submitter;
     button.disabled = true;
+    restart.disabled = true;
     message.textContent = "Verifying your code…";
     try {
       const data = await post("/keys/self-serve/confirm", {challenge_id: challenge, code: code.value.trim()});
@@ -158,11 +242,13 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
       message.textContent = "Copy your new API key now and save it somewhere secure.";
       result.textContent = data.api_key;
       result.hidden = false;
+      showSetup(data.api_key);
       result.focus();
     } catch (error) {
       message.textContent = error.message;
     } finally {
       button.disabled = false;
+      restart.disabled = false;
     }
   });
 })();
@@ -277,7 +363,7 @@ MCP tool manifest available at <code>/.well-known/mcp-manifest.json</code> for a
 <section id="holdings-compare" tabindex="-1"><h2>Quarterly Form 13F holdings</h2>
 <p>Call <code>mig_13f_compare</code> or <code>POST /v1/sec/13f/compare</code> with one manager <code>cik</code>. The comparison covers the two latest original public holdings filings for periods from March 2023 and lists visible amendments separately. Differences describe reported positions and values. The response includes both original filings and holds at most 100 detailed changes.</p></section>
 <section id="client-key-setup"><h2>Set up an agent key</h2>
-<p>Official MCP Registry record: <a href="https://registry.modelcontextprotocol.io/v0.1/servers/com.market-insight-global%2Fmig-financial-data/versions/latest"><code>com.market-insight-global/mig-financial-data</code></a>.</p>
+<p>Official MCP Registry record: <a href="https://registry.modelcontextprotocol.io/v0.1/servers/com.market-insight-global%2Fmig-financial-data/versions/latest"><code>com.market-insight-global/mig-financial-data</code></a>. <a href="https://glama.ai/mcp/connectors/com.market-insight-global/mig-financial-data">Glama listing</a> · <a href="https://serverdex.io/server/com-market-insight-global-mig-financial-data?utm_source=badge">Listed on Serverdex</a>.</p>
 <p id="monthly-quota">Call <code>mig_quota_status</code> over MCP with <code>{}</code> to read your monthly limit, remaining calls, and next reset at midnight UTC on the first day of the month. The tool uses zero calls and works with an active key even when your balance is zero.</p>
 <p>Request a mailbox code at <code>POST /keys/self-serve</code> and send the challenge ID and code to <code>POST /keys/self-serve/confirm</code>. Save the raw key in your client under <code>MIG_API_KEY</code>. The HTTP request sends <code>Authorization: Bearer &lt;key&gt;</code>.</p>
 <p>The free plan has 500 metered calls per verified email address on this product each calendar month, resetting at midnight UTC. Confirming a replacement for the same verified free account retains its used quota and retires the previous key. Use the same verified free account to replace a lost key and retain its watchlists. A new account starts with a separate quota.</p></section>

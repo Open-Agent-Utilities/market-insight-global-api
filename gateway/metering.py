@@ -41,7 +41,7 @@ class MeteringDB:
         self._local = threading.local()
         self._migrate()
         self.verified_keys = VerifiedFreeKeys(
-            self._path, "mig_", legacy_adoption_enabled=True,
+            self._path, "mig_", legacy_adoption_enabled=True, allow_paid_rotation=True,
         )
         self.verified_keys.initialize()
 
@@ -138,10 +138,10 @@ class MeteringDB:
         now = datetime.now(timezone.utc)
         return f"{now.year:04d}-{now.month:02d}"
 
-    def usage(self, key_hash: str) -> int:
+    def usage(self, key_hash: str, *, month: str | None = None) -> int:
         row = self.conn.execute(
             "SELECT calls FROM usage_month WHERE month=? AND key_hash=?",
-            (self._month(), key_hash),
+            (month if month is not None else self._month(), key_hash),
         ).fetchone()
         return row["calls"] if row else 0
 

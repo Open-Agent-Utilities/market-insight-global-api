@@ -11,6 +11,7 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse
 
 import stripe_checkout
+from mig_subscriptions import claim_legacy_key, legacy_payment, link_legacy_claim
 from verified_free_keys import VerificationError, VerifiedFreeKeys
 from verified_signup_routes import _body, _mail_token, _send_code, _verification_error
 
@@ -38,13 +39,13 @@ def initialize(db):
 
 
 class PaidRecovery(VerifiedFreeKeys):
-    def _holder(self, db, session, tier):
+    def _holder(self, db, session):
         rows = db.execute("""SELECT k.key_hash,k.active,COALESCE(p.credential_hash,k.key_hash) AS current_credential
             FROM api_keys AS k LEFT JOIN oa_paid_claims AS c ON c.principal_hash=k.key_hash
             LEFT JOIN paid_key_credentials AS p ON p.principal_hash=k.key_hash
-            WHERE (c.session_id=? OR k.label=?) AND k.tier=?
+            WHERE (c.session_id=? OR k.label=?)
             ORDER BY (c.session_id IS NOT NULL) DESC, k.created_utc DESC, k.key_hash DESC LIMIT 2""",
-            (session, "stripe:" + session, tier)).fetchall()
+            (session, "stripe:" + session)).fetchall()
         return rows[0] if len(rows) == 1 else None
 
     def start_paid(self, email, send, session_id=None):
@@ -63,12 +64,13 @@ class PaidRecovery(VerifiedFreeKeys):
             if recent[0] is not None and recent[0] + self.RESEND_SECONDS > now:
                 raise VerificationError("verification_rate_limited", retry_after=self.RESEND_SECONDS)
             self._reserve_send(db, now)
-            purchase = db.execute("""SELECT external_id,tier FROM invoices
+            purchase = db.execute("""SELECT external_id,tier FROM invoices AS i
                 WHERE source='stripe' AND external_id LIKE 'cs_%' AND tier IN (?,?) AND lower(trim(email))=?
                 AND (? IS NULL OR external_id=?)
+                AND NOT EXISTS (SELECT 1 FROM oa_mig_subscriptions WHERE session_id=i.external_id AND source='owner')
                 ORDER BY id DESC LIMIT 1""", (*PAID_TIERS, email, session_id, session_id)).fetchone()
             session, tier = tuple(purchase) if purchase else (None, None)
-            holder = self._holder(db, session, tier) if session else None
+            holder = self._holder(db, session) if session else None
             expected = holder["current_credential"] if holder else None
             db.execute("""INSERT INTO paid_key_challenges
                    (id,email,session_id,tier,expected_credential,proof_hash,requested_at,expires_at)
@@ -108,24 +110,24 @@ class PaidRecovery(VerifiedFreeKeys):
             latest = self._pending_paid(db, challenge)
             if latest is not None:
                 db.execute("UPDATE paid_key_challenges SET consumed=1 WHERE id=?", (challenge,))
-                if confirmed == (session, tier, email):
-                    key = self._rotate(db, latest)
+                if confirmed and confirmed.payment == (session, tier, email):
+                    key = self._rotate(db, latest, confirmed)
                     if key:
                         return key
         raise VerificationError("verification_invalid")
 
-    def _rotate(self, db, pending):
+    def _rotate(self, db, pending, checkout):
         session, tier, email = (pending[field] for field in ("session_id", "tier", "email"))
         if not session or not stripe_checkout.SESSION_ID.fullmatch(session) or tier not in PAID_TIERS:
             return None
         if not db.execute("""SELECT 1 FROM invoices WHERE external_id=? AND source='stripe' AND tier=?
                           AND lower(trim(email))=?""", (session,tier,email)).fetchone():
             return None
-        holder = self._holder(db, session, tier)
+        holder = self._holder(db, session)
         if holder is None:
             if pending["expected_credential"] is not None:
                 return None
-            return stripe_checkout.claim_key(db, (session,tier,email), self.key_prefix, "stripe_customer")
+            return claim_legacy_key(db, checkout)
         principal = holder["key_hash"]
         if not holder["active"] or holder["current_credential"] != pending["expected_credential"]:
             return None
@@ -135,6 +137,10 @@ class PaidRecovery(VerifiedFreeKeys):
                         SELECT 1 FROM verified_free_accounts WHERE credential_hash=? UNION ALL
                         SELECT 1 FROM paid_key_credentials WHERE credential_hash=? LIMIT 1""",
                       (current,current,current)).fetchone():
+            return None
+        if db.execute("SELECT 1 FROM verified_free_accounts WHERE principal_hash=?", (principal,)).fetchone():
+            return None
+        if not link_legacy_claim(db, checkout, principal):
             return None
         db.execute("""INSERT INTO paid_key_credentials VALUES (?,?)
                       ON CONFLICT(principal_hash) DO UPDATE SET credential_hash=excluded.credential_hash""",
@@ -146,7 +152,7 @@ class PaidRecovery(VerifiedFreeKeys):
         return key
 
 
-def router(path, prices):
+def router(path):
     paid = PaidRecovery(path, "mig_", daily_send_limit=24)
     router = APIRouter()
 
@@ -173,8 +179,7 @@ def router(path, prices):
         try:
             key = await asyncio.to_thread(
                 paid.complete_paid, body.get("challenge_id"), body.get("code"),
-                lambda session: asyncio.run(stripe_checkout.fetch_paid_session(
-                    session, os.environ.get("STRIPE_SECRET_KEY", ""), "mig", prices)),
+                lambda session: asyncio.run(legacy_payment(session, os.environ.get("STRIPE_SECRET_KEY", ""))),
             )
         except VerificationError as error:
             raise _verification_error(error) from None

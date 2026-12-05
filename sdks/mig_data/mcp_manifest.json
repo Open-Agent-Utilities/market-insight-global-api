@@ -7,11 +7,18 @@
     "auth": {
       "type": "bearer",
       "key_env": "MIG_API_KEY",
-      "free_key_signup": "https://market-insight-global.com/docs-page#get-access"
+      "free_key_signup": "https://market-insight-global.com/docs#get-access"
     },
     "url": "https://market-insight-global.com/mcp"
   },
   "tools": [
+    {
+      "name": "mig_snapshot",
+      "description": "Market snapshot for SPY, QQQ and BTC-EUR (no arguments).",
+      "inputSchema": {
+        "type": "object"
+      }
+    },
     {
       "name": "mig_sec_watch_register",
       "description": "Save up to five SEC issuers in an owned Form 4 and 8-K watch. The first successful check establishes each baseline.",
@@ -308,13 +315,6 @@
             "default": "GDP"
           }
         }
-      }
-    },
-    {
-      "name": "mig_snapshot",
-      "description": "Market snapshot: major indices and FX",
-      "inputSchema": {
-        "type": "object"
       }
     },
     {

@@ -9,14 +9,18 @@ import asyncio
 import json
 import os
 import sys
+from datetime import datetime, timezone
+from math import ceil
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import Response, HTMLResponse, JSONResponse, PlainTextResponse
+from fastapi.responses import Response, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
+from jinja2 import Environment, FileSystemLoader, select_autoescape
+from starlette.background import BackgroundTask
 
 from adapters import public_data as pd
 from metering import TIERS, MeteringDB
@@ -25,10 +29,12 @@ ADMIN_USER = os.environ.get("MIG_ADMIN_USER", "migadmin")
 ADMIN_PASS = os.environ.get("MIG_ADMIN_PASS", "")
 
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
+VIEWS = Environment(loader=FileSystemLoader(STATIC_DIR / "templates"), autoescape=select_autoescape(("html",)))
 
-app = FastAPI(title="Market Insight Global — Data API", version="1.0.0")
+app = FastAPI(title="Market Insight Global — Data API", version="1.0.0", docs_url="/api-docs")
 app.add_middleware(
-    CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"]
+    CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
+    expose_headers=["Retry-After", "X-Quota-Reset-At"],
 )
 
 
@@ -41,11 +47,19 @@ _sb.path.insert(0, str(_RUNTIME))
 from branding import mount_brand_routes
 import quota_admission, stripe_checkout
 from gateway_guard import require_admin
+from portfolio_stats import PortfolioStats
 import paid_recovery
+import mig_traffic_stats
+import quota_notices
+import mig_subscriptions
+from mig_billing import (
+    PLAN_NAMES, PRICING_URL, SUPPORT_EMAIL, QuotaCheckouts, create_checkout, upgrade_options,
+)
 from metering import _conn
 mount_brand_routes(app, 'mig')
 
 DB = MeteringDB()
+_quota_checkouts = QuotaCheckouts()
 
 def _shared_db():
     return _conn(DB._path)
@@ -53,7 +67,10 @@ def _shared_db():
 with DB.conn as _runtime_db:
     quota_admission.initialize(_runtime_db)
     stripe_checkout.initialize(_runtime_db)
+    mig_subscriptions.initialize(_runtime_db)
     paid_recovery.initialize(_runtime_db)
+    quota_notices.initialize(_runtime_db)
+    mig_traffic_stats.initialize(_runtime_db)
 data_dir = Path(DB._path).parent
 data_dir.mkdir(parents=True, exist_ok=True)
 
@@ -92,31 +109,55 @@ async def auth(
                 "contact": "support@market-insight-global.com",
             },
         )
-    hold = quota_admission.admit(_shared_db, row["key_hash"], TIERS[row["tier"]]["monthly_quota"])
+    now = datetime.now(timezone.utc)
+    tier, principal = row["tier"], row["key_hash"]
+    limit = TIERS[tier]["monthly_quota"]
+    hold = quota_admission.admit(_shared_db, principal, limit, now=int(now.timestamp()))
     if hold is None:
-        tier_meta = TIERS[row["tier"]]
-        upgrade = {
+        used = DB.usage(principal, month=now.strftime("%Y-%m"))
+        headers = {"Cache-Control": "private, no-store"}
+        detail = {
             "error": "quota_exceeded",
-            "message": f"Monthly quota exhausted for tier '{row['tier']}'",
-            "used": DB.usage(row["key_hash"]),
-            "quota": tier_meta["monthly_quota"],
-            "upgrade_options": [
-                {"tier": t, "price_eur": m["price_eur"], "quota": m["monthly_quota"],
-                 "checkout_url": f"https://buy.stripe.com/test_{t}"}
-                for t, m in TIERS.items() if m["price_eur"] > 0
-            ],
-            "resets_on": "1st of next month (UTC)",
+            "used": used,
+            "quota": limit,
+            "upgrade_options": [],
         }
-        raise HTTPException(429, detail=upgrade)
+        retry = 1
+        if used >= limit:
+            next_month = datetime(now.year + (now.month == 12), now.month % 12 + 1, 1, tzinfo=timezone.utc)
+            reset = next_month.strftime("%Y-%m-%dT%H:%M:%SZ")
+            options = upgrade_options(tier)
+            request.state.quota_notice = (principal, tier, now, reset, options)
+            checkout_options = await _quota_checkouts.options(principal, now.timestamp(), options)
+            await asyncio.to_thread(
+                mig_traffic_stats.record_quota_denial, DB._path, principal, now, checkout_options,
+            )
+            detail.update(
+                reason="monthly_exhausted", message=f"Monthly quota exhausted for tier '{tier}'",
+                upgrade_options=checkout_options,
+                pricing_url=PRICING_URL, resets_on="1st of next month (UTC)",
+                resets_at_utc=reset,
+            )
+            if not options:
+                detail["contact"] = SUPPORT_EMAIL
+            retry = ceil((next_month - now).total_seconds())
+            headers["X-Quota-Reset-At"] = reset
+        else:
+            detail.update(reason="in_flight", message="Quota is temporarily reserved by in-flight requests. Retry shortly.")
+        detail["retry_after_seconds"] = retry
+        headers["Retry-After"] = str(retry)
+        raise HTTPException(429, detail=detail, headers=headers)
     request.state.quota_hold = hold
     return row, hold.prior_remaining
 
 
 @app.middleware("http")
 async def meter(request: Request, call_next):
-    response = await quota_admission.metered(request, call_next, _shared_db, "mig_key", tier_header="X-MIG-Tier")
+    response = await mig_traffic_stats.metered(request, call_next, _shared_db, DB._path)
     if request.url.path.startswith("/v1/sec/watch/"):
         response.headers["Cache-Control"] = "private, no-store"
+    if notice := getattr(request.state, "quota_notice", None):
+        response.background = BackgroundTask(quota_notices.send, DB._path, *notice)
     return response
 
 
@@ -194,84 +235,18 @@ async def news(request: Request, hours: int = 24, authpair: tuple = Depends(auth
 
 
 # ------------------------------------------------------------- checkout -
-TIER_SPECS = {
-    "builder": {"amount": 1900, "name": "MIG Builder",
-                "description": "50,000 API calls per month, 15-min fresh data"},
-    "pro": {"amount": 7900, "name": "MIG Professional",
-            "description": "500,000 API calls per month, 5-min fresh data"},
-}
-
-
 @app.post("/checkout/{tier}")
 async def checkout(tier: str):
     """Create a Stripe Checkout subscription session. Machine-readable reply."""
-    import httpx as _hx
-    spec = TIER_SPECS.get(tier)
-    if not spec:
-        raise HTTPException(404, detail={"error": "unknown_tier",
-                                          "valid_tiers": list(TIER_SPECS)})
-    sk = os.environ.get("STRIPE_SECRET_KEY", "")
-    if not sk:
-        raise HTTPException(503, detail={"error": "billing_unconfigured"})
-    form = {
-        "mode": "subscription",
-        "success_url": "https://market-insight-global.com/thanks?session_id={CHECKOUT_SESSION_ID}",
-        "cancel_url": "https://market-insight-global.com/#pricing",
-        "client_reference_id": tier,
-        "metadata[oa_product]": "mig",
-        "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": "eur",
-        "line_items[0][price_data][unit_amount]": str(spec["amount"]),
-        "line_items[0][price_data][recurring][interval]": "month",
-        "line_items[0][price_data][product_data][name]": spec["name"],
-        "line_items[0][price_data][product_data][description]": spec["description"],
-    }
-    async with _hx.AsyncClient(timeout=30) as cli:
-        r = await cli.post("https://api.stripe.com/v1/checkout/sessions",
-                           data=form, headers={"Authorization": f"Bearer {sk}"})
-    if r.status_code >= 400:
-        raise HTTPException(502, detail={"error": "stripe_error", "body": r.text[:200]})
-    sess = r.json()
-    return {"ok": True, "data": {"session_id": sess["id"], "checkout_url": sess["url"],
-                                  "tier": tier, "price_eur": spec["amount"]/100}}
+    session = await create_checkout(tier, list_tiers=True)
+    return JSONResponse({"ok": True, "data": session}, headers=stripe_checkout.NO_STORE)
 
-
-
-
-
-
-
-from fastapi.responses import RedirectResponse
 
 @app.get("/pay/{tier}")
 async def pay_redirect(tier: str):
-    """Stable short link: creates a fresh Checkout session and 302s to Stripe."""
-    import httpx as _hx
-    spec = TIER_SPECS.get(tier)
-    if not spec:
-        raise HTTPException(404, detail={"error": "unknown_tier"})
-    sk = os.environ.get("STRIPE_SECRET_KEY", "")
-    if not sk:
-        raise HTTPException(503, detail={"error": "billing_unconfigured"})
-    form = {
-        "mode": "subscription",
-        "success_url": "https://market-insight-global.com/thanks?session_id={CHECKOUT_SESSION_ID}",
-        "cancel_url": "https://market-insight-global.com/#pricing",
-        "client_reference_id": tier,
-        "metadata[oa_product]": "mig",
-        "line_items[0][quantity]": "1",
-        "line_items[0][price_data][currency]": "eur",
-        "line_items[0][price_data][unit_amount]": str(spec["amount"]),
-        "line_items[0][price_data][recurring][interval]": "month",
-        "line_items[0][price_data][product_data][name]": spec["name"],
-        "line_items[0][price_data][product_data][description]": spec["description"],
-    }
-    async with _hx.AsyncClient(timeout=30) as cli:
-        r = await cli.post("https://api.stripe.com/v1/checkout/sessions",
-                           data=form, headers={"Authorization": f"Bearer {sk}"})
-    if r.status_code >= 400:
-        raise HTTPException(502, detail={"error": "stripe_error"})
-    return RedirectResponse(r.json()["url"], status_code=303)
+    """Open a fresh Stripe Checkout session from a stable link."""
+    session = await create_checkout(tier)
+    return RedirectResponse(session["checkout_url"], status_code=303, headers=stripe_checkout.NO_STORE)
 
 
 @app.get("/pay-test", include_in_schema=False)
@@ -283,7 +258,8 @@ _SELF_SERVE_RATE: dict[str, float] = {}
 
 
 from verified_signup_routes import signup_router
-app.include_router(signup_router(DB.verified_keys, "mig"))
+app.include_router(signup_router(DB.verified_keys, "mig", include_in_schema=True))
+app.include_router(quota_notices.router(DB._path, VIEWS.get_template("quota-unsubscribe.html")))
 
 
 # --------------------------------------------------------------- admin ---
@@ -319,7 +295,7 @@ async def admin_set_tier(request: Request,
     return {"ok": True, "data": {"tier": tier}}
 
 
-@app.get("/admin/stats", include_in_schema=False)
+@app.get("/admin/operational-stats", include_in_schema=False)
 async def admin_stats(creds: HTTPBasicCredentials | None = Depends(security)):
     _require_admin(creds)
     return {"ok": True, "data": DB.stats()}
@@ -336,7 +312,7 @@ async def admin_stats(creds: HTTPBasicCredentials | None = Depends(security)):
 @app.post("/webhooks/stripe")
 async def stripe_webhook(request: Request):
     event = await stripe_checkout.read_event(request, os.environ.get("STRIPE_WEBHOOK_SECRET", ""))
-    return await asyncio.to_thread(stripe_checkout.webhook_reply, event, _shared_db, "mig", _CHECKOUT_AMOUNTS)
+    return await mig_subscriptions.webhook_reply(event, _shared_db, os.environ.get("STRIPE_SECRET_KEY", ""))
 
 
 
@@ -357,7 +333,12 @@ async def home_router(request: Request):
     host = (request.headers.get("host") or "").split(":")[0]
     if "py-lib" in host:
         return (STATIC_DIR / "templates" / "docs.html").read_text()
-    return (STATIC_DIR / "templates" / "home.html").read_text()
+    return VIEWS.get_template("home.html").render(plans=TIERS, plan_names=PLAN_NAMES)
+
+
+@app.get("/pricing", response_class=HTMLResponse, include_in_schema=False)
+def pricing_page():
+    return VIEWS.get_template("pricing.html").render(plans=TIERS, plan_names=PLAN_NAMES)
 
 
 @app.get("/terms", response_class=HTMLResponse)
@@ -370,7 +351,8 @@ def service_privacy():
     return (STATIC_DIR / "templates" / "privacy.html").read_text()
 
 
-@app.get("/docs-page", response_class=HTMLResponse)
+@app.get("/docs", response_class=HTMLResponse, include_in_schema=False)
+@app.get("/docs-page", response_class=HTMLResponse, include_in_schema=False)
 async def docs_page():
     return (STATIC_DIR / "templates" / "docs.html").read_text()
 
@@ -378,25 +360,22 @@ async def docs_page():
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
-_CHECKOUT_AMOUNTS = {tier: TIERS[tier]["price_eur"] * 100 for tier in ("builder", "pro")}
-
-app.include_router(paid_recovery.router(DB._path, _CHECKOUT_AMOUNTS))
+app.include_router(paid_recovery.router(DB._path))
 
 @app.get("/thanks", response_class=HTMLResponse)
 async def thanks(session_id: str = ""):
-    return await stripe_checkout.thank_you(_shared_db, "mig", _CHECKOUT_AMOUNTS, "mig_",
-        "stripe_customer", session_id, os.environ.get("STRIPE_SECRET_KEY", ""),
-        '<p>For a previously issued MIG paid key, confirm a code sent to your billing mailbox using paid key recovery.</p>\n<p>Contact support@market-insight-global.com if your order needs assistance.</p>')
+    return await mig_subscriptions.thank_you(_shared_db, session_id, os.environ.get("STRIPE_SECRET_KEY", ""))
 
 # ---- MCP streamable-HTTP transport (/mcp and /v1/mcp) ----
 import sys as _sys
 _sys.path.insert(0, str(_RUNTIME))
-from mcp_transport import build_mcp_router, _proxy, email_signup_help, format_tool_path
+from mcp_transport import email_signup_help, format_tool_path
+from portfolio_mcp_transport import _proxy, build_mcp_router
 from _shared_mirror import monthly_quota
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.13.3', 'FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets, saved issuer watches, and GDP vintage revision comparisons.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.13.5', 'FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets, saved issuer watches, and GDP vintage revision comparisons.')
 
 from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, lei_parents, sec_8k, sec_updates, sec_fact_changes
 from _shared_mirror import sec_earnings
@@ -404,6 +383,8 @@ from _shared_mirror import sec_earnings
 from _shared_mirror import fred_revision, fred_vintage, sec_watch
 
 _MCP_TOOL_TABLE = [
+    {"name": 'mig_snapshot', "description": 'Market snapshot for SPY, QQQ and BTC-EUR (no arguments).', "method": 'GET', "path": '/v1/markets/snapshot',
+     "schema": {'type': 'object'}, "body": None},
     {"name": "mig_sec_watch_register", "description": sec_watch.REGISTER, "method": "POST",
      "path": "/v1/sec/watch/register", "schema": sec_watch.schema(sec_watch.RegisterRequest), "body": True},
     {"name": "mig_sec_watch_check", "description": sec_watch.CHECK, "method": "POST",
@@ -422,8 +403,6 @@ _MCP_TOOL_TABLE = [
      "path": "/v1/sec/facts/packet", "schema": sec_fact_changes.PACKET_SCHEMA, "body": True},
     {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
      "schema": {'type': 'object', 'properties': {'series_id': {'type': 'string', 'default': 'GDP'}}}, "body": None},
-    {"name": 'mig_snapshot', "description": 'Market snapshot: major indices and FX', "method": 'GET', "path": '/v1/markets/snapshot',
-     "schema": {'type': 'object'}, "body": None},
     {"name": "mig_insider_transactions", "description": sec_insiders.DESCRIPTION, "method": "POST",
      "path": "/v1/sec/insider-transactions", "schema": sec_insiders.SCHEMA, "body": True},
     {"name":"mig_lei_lookup","description":lei_lookup.DESCRIPTION,"method":"POST",
@@ -461,7 +440,7 @@ def _mcp_handler(tool, args, caller_key):
         filled["dataset"] = dataset
     path = format_tool_path(tool["path"], filled)
     out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key,
-                 payload=filled if tool["body"] else None)
+                 payload=filled if tool["body"] else None, internal_mcp_tag=mig_traffic_stats.INTERNAL_TAG)
     return out.get("data", out) if isinstance(out, dict) else out
 
 _build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
@@ -475,9 +454,13 @@ _build_tools.append({
 })
 _MCP_MANIFEST = json.loads((Path(__file__).resolve().parents[1] / "sdks" / "mig_data" / "mcp_manifest.json").read_text())
 _KEY_SIGNUP_HELP = email_signup_help(_MCP_MANIFEST["server"]["auth"]["free_key_signup"])
+_PORTFOLIO_STATS = PortfolioStats(DB._path, "mig", DB.lookup, email_column="stripe_customer",
+                                  extra_snapshot=mig_traffic_stats.stats)
+app.include_router(_PORTFOLIO_STATS.router())
 app.include_router(build_mcp_router(
     _MCP_NAME, _MCP_VER, _MCP_DESC, _MCP_PORT, _build_tools,
     manifest=_MCP_MANIFEST, signup_help=_KEY_SIGNUP_HELP,
+    lookup_key=DB.lookup, portfolio_stats=_PORTFOLIO_STATS,
 ))
 
 

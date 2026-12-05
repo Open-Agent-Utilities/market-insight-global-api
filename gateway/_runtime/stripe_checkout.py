@@ -7,6 +7,7 @@ import html
 import json
 import re
 import secrets
+import sqlite3
 import time
 from urllib.parse import urlsplit
 
@@ -95,6 +96,9 @@ def initialize(db):
     db.execute("""CREATE TABLE IF NOT EXISTS oa_paid_claims (
         session_id TEXT PRIMARY KEY, principal_hash TEXT NOT NULL UNIQUE
     )""")
+    db.execute("""CREATE TABLE IF NOT EXISTS oa_stripe_events (
+        event_id TEXT PRIMARY KEY
+    )""")
     db.execute("""UPDATE invoices SET payload_json=json_remove(payload_json,'$._issued_key')
                   WHERE source='stripe' AND json_valid(payload_json)
                   AND json_type(payload_json,'$._issued_key') IS NOT NULL""")
@@ -135,9 +139,23 @@ def webhook_reply(event, connect, product, prices):
     payment = paid_session(payload.get("object"), product, prices) if (
         isinstance(payload, dict) and isinstance(event.get("type"), str) and event["type"] in EVENT_TYPES) else None
     if payment is not None:
-        with closing(connect()) as db, db:
-            db.execute("BEGIN IMMEDIATE")
-            record_payment(db, payment)
+        event_id = event.get("id")
+        if not isinstance(event_id, str) or not event_id:
+            raise HTTPException(400, detail={"error": "bad_json"})
+        try:
+            with closing(connect()) as db, db:
+                db.execute("PRAGMA busy_timeout=1000")
+                db.execute("BEGIN IMMEDIATE")
+                receipt = db.execute(
+                    "INSERT INTO oa_stripe_events(event_id) VALUES (?) ON CONFLICT(event_id) DO NOTHING",
+                    (event_id,),
+                )
+                if receipt.rowcount:
+                    record_payment(db, payment)
+        except sqlite3.OperationalError as exc:
+            if (getattr(exc, "sqlite_errorcode", 0) & 0xFF) not in (sqlite3.SQLITE_BUSY, sqlite3.SQLITE_LOCKED):
+                raise
+            raise HTTPException(503, detail={"error": "billing_storage_busy"}) from None
     return {"ok": True, "data": {"received": True}}
 
 

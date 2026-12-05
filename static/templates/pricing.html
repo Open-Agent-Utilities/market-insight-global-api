@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Pricing · Market Insight Global</title>
+<meta name="description" content="Compare monthly API call limits and prices for Market Insight Global.">
+<link rel="canonical" href="https://market-insight-global.com/pricing">
+<link rel="icon" type="image/svg+xml" href="/logo.svg">
+<style>{% include "site-styles.html" %}</style>
+</head>
+<body>
+<header>
+  <div class="wrap site-header">
+    <a class="logo" href="/">Market Insight Global</a>
+    <nav aria-label="Main navigation">
+      <a href="/pricing" aria-current="page">Pricing</a>
+      <a href="/docs-page">Docs</a>
+      <a href="mailto:support@market-insight-global.com">Contact</a>
+    </nav>
+  </div>
+</header>
+<main class="wrap">
+  <h1>API pricing</h1>
+  <p class="sub">Plan quotas reset on the first day of each month at 00:00 UTC. Paid plans are billed monthly through Stripe. If you choose a plan here, save the new API key shown after payment.</p>
+  <p>To upgrade an existing API key, use a Checkout link marked <code>updates_existing_key</code> in its quota response.</p>
+  {% set plan_heading = "h2" %}
+  {% include "pricing-cards.html" %}
+  <p>Need more capacity? <a href="mailto:support@market-insight-global.com?subject=MIG%20Institutional">Contact us about institutional plans</a>.</p>
+  <footer>
+    <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a>
+  </footer>
+</main>
+</body>
+</html>

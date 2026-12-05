@@ -9,45 +9,86 @@
 <title>Market Insight Global — Data API</title>
 <meta name="description" content="Macro & market data API with free tier">
 <style>
-:root{--ink:#1c2430;--accent:#2563eb;--bg:#fafbfd;--card:#ffffff;--line:#e5e9f0;}
-*{box-sizing:border-box;margin:0;padding:0}
-body{font:16px/1.6 -apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:var(--ink);background:var(--bg);}
-.wrap{max-width:1080px;margin:0 auto;padding:24px}
-header{border-bottom:1px solid var(--line);padding:18px 0}
-.logo{font-weight:700;font-size:20px;letter-spacing:-.02em}
-nav a{margin-left:24px;color:var(--accent);text-decoration:none;font-size:14px}
-h1{font-size:34px;letter-spacing:-.03em;margin:40px 0 12px;line-height:1.2}
-.sub{color:#4b5563;font-size:18px;max-width:640px}
-.cta{display:inline-block;background:var(--accent);color:#fff;padding:12px 22px;border-radius:8px;text-decoration:none;font-weight:600;margin-top:24px}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:16px;margin:48px 0}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px}
-.card h3{font-size:15px;margin-bottom:8px}
-.price{font-size:28px;font-weight:700;margin:8px 0}
-.per{color:#6b7280;font-size:13px}
-ul.feat{list-style:none;margin-top:12px;font-size:14px}
-ul.feat li{padding:3px 0;border-top:1px dashed var(--line)}
-.hl{outline:2px solid var(--accent)}
+{% include "site-styles.html" %}
 pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
 table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
 th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
 h2{margin:40px 0 12px;font-size:24px;letter-spacing:-.02em}
-footer{border-top:1px solid var(--line);margin-top:56px;padding:20px 0;color:#6b7280;font-size:13px}
 code{background:#eef2f7;padding:2px 5px;border-radius:4px;font-size:.9em}
 .badge{display:inline-block;background:#e0f2fe;color:#0369a1;font-size:12px;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
+
+.mcp-setup{max-width:100%;margin:1.75rem 0}
+.mcp-setup h2{margin:0 0 .45rem}
+.mcp-setup details{margin:.5rem 0}
+.mcp-setup details p{margin:.4rem 0}
+.mcp-setup summary{cursor:pointer;font-weight:600;min-height:28px}
+.mcp-setup pre,.mcp-call pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
+.mcp-setup pre code,.mcp-call pre code{padding:0;background:transparent;color:inherit}
+.mcp-url{overflow-wrap:anywhere}
+.mcp-compatible{margin-top:.65rem}
 </style>
 </head>
 <body>
-<header><div class="wrap" style="display:flex;align-items:center;justify-content:space-between">
+<header><div class="wrap site-header">
 <div class="logo">Market&nbsp;Insight&nbsp;Global</div>
-<nav><a href="#pricing">Pricing</a><a href="/docs-page">Docs</a><a href="mailto:support@market-insight-global.com">Contact</a>
+<nav aria-label="Main navigation"><a href="/pricing">Pricing</a><a href="/docs-page">Docs</a><a href="mailto:support@market-insight-global.com">Contact</a>
 </nav>
 </div></header>
 
 <main class="wrap">
 <h1>Financial data APIs, priced for builders.</h1>
 <p class="sub">Macro series, market snapshots, yield-curve analytics and news sentiment —
-served over a clean JSON API. Free tier includes 500 calls/month, no credit card required.</p>
-<p><a class="cta" href="/docs-page#get-access">Get a free API key</a>&nbsp;&nbsp;<span class="badge">no card needed</span></p>
+served over a clean JSON API. Free tier includes {{ "{:,}".format(plans.free.monthly_quota) }} calls/month, no credit card required.</p>
+<p><a class="cta" href="/docs#get-access">Get a free API key</a>&nbsp;&nbsp;<span class="badge">no card needed</span></p>
+<p class="mcp-compatible">Works with Claude, Cursor and other MCP clients.</p>
+
+<section class="mcp-setup" aria-labelledby="connect-agent">
+  <h2 id="connect-agent">Connect your agent</h2>
+  <p>MCP URL <code class="mcp-url">https://market-insight-global.com/mcp</code></p>
+  <p>Replace <code>YOUR_KEY</code> with your free API key.</p>
+  <details>
+    <summary>Claude Code</summary>
+    <p>Run this command in your terminal.</p>
+    <pre tabindex="0"><code>claude mcp add --transport http mig https://market-insight-global.com/mcp --header &quot;Authorization: Bearer YOUR_KEY&quot;</code></pre>
+  </details>
+  <details>
+    <summary>Cursor</summary>
+    <p>Add this server to your Cursor <code>mcp.json</code>.</p>
+    <pre tabindex="0"><code>{
+  &quot;mcpServers&quot;: {
+    &quot;mig&quot;: {
+      &quot;url&quot;: &quot;https://market-insight-global.com/mcp&quot;,
+      &quot;headers&quot;: {
+        &quot;Authorization&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  <details>
+    <summary>Claude Desktop</summary>
+    <p>With Node.js installed, add this server to <code>claude_desktop_config.json</code> and restart Claude Desktop.</p>
+    <pre tabindex="0"><code>{
+  &quot;mcpServers&quot;: {
+    &quot;mig&quot;: {
+      &quot;command&quot;: &quot;npx&quot;,
+      &quot;args&quot;: [
+        &quot;-y&quot;,
+        &quot;mcp-remote&quot;,
+        &quot;https://market-insight-global.com/mcp&quot;,
+        &quot;--header&quot;,
+        &quot;Authorization:${AUTH_HEADER}&quot;
+      ],
+      &quot;env&quot;: {
+        &quot;AUTH_HEADER&quot;: &quot;Bearer YOUR_KEY&quot;
+      }
+    }
+  }
+}</code></pre>
+  </details>
+  
+</section>
+
 
 <h2>Endpoints</h2>
 <table>
@@ -64,28 +105,15 @@ curl -H "Authorization: Bearer mig_YOUR_KEY" \
 </pre>
 
 <h2 id="pricing">Pricing</h2>
-<div class="grid">
-<div class="card"><h3>Free</h3><div class="price">€0</div><div class="per">forever</div>
-<ul class="feat"><li>500 calls / month</li><li>All endpoints</li><li>24h cached data</li><li>Community support</li></ul></div>
-
-<div class="card hl"><h3>Builder</h3><div class="price">€19</div><div class="per">per month</div>
-<ul class="feat"><li>50,000 calls / month</li><li>15-minute fresh market data</li><li>Deeper history (240 obs)</li><li>Email support</li></ul>
-<p style="margin-top:12px"><a class="cta" href="#" onclick="buy('builder');return false">Choose Builder</a></p></div>
-
-<div class="card"><h3>Professional</h3><div class="price">€79</div><div class="per">per month</div>
-<ul class="feat"><li>500,000 calls / month</li><li>5-minute fresh data</li><li>Priority queue</li><li>Custom slices on request</li></ul>
-<p style="margin-top:12px"><a class="cta" href="#" onclick="buy('pro');return false">Choose Pro</a></p></div>
-
-<div class="card"><h3>Institutional</h3><div class="price">Contact us</div><p>Capacity and terms are agreed separately.</p>
-<p style="margin-top:12px"><a class="cta" href="mailto:support@market-insight-global.com?subject=MIG%20Institutional">Talk to us</a></p></div>
-</div>
+{% set plan_heading = "h3" %}
+{% include "pricing-cards.html" %}
+<p>Need more capacity? <a href="mailto:support@market-insight-global.com?subject=MIG%20Institutional">Contact us about institutional plans</a>.</p>
 
 <h2>Why teams pick us</h2>
 <table>
 <tr><th></th><th>MIG</th><th>Bloomberg-class terminals</th><th>Enterprise data vendors</th></tr>
 <tr><td>Time to first call</td><td>under 2 minutes</td><td>weeks of onboarding</td><td>scheduled demos, sales calls</td></tr>
 <tr><td>Entry price</td><td>free</td><td>$2,000+/mo</td><td>$500+/mo</td></tr>
-<tr><td>Cancellation</td><td>self-serve, one click</td><td>annual contract</td><td>negotiated</td></tr>
 <tr><td>Audit-friendly JSON envelopes</td><td>yes</td><td>vendor-specific</td><td>XML-heavy</td></tr>
 </table>
 
@@ -94,17 +122,10 @@ Market Insight Global · operated by Open Agents · Aveiro District, Portugal<br
 Independent data service. We are not affiliated with any exchange or government statistical office.<br>
 Contact: support@market-insight-global.com · Data derived from public sources (FRED, Yahoo Finance, RSS). Verify before trading decisions.<br>
 © 2026 Open Agents. All rights reserved.
-<p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p></footer>
+<p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
+<a href="https://serverdex.io/server/com-market-insight-global-mig-financial-data?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="Market Insight Global listed on Serverdex" width="123" height="40" loading="lazy"></a>
+</footer>
 </main>
 
-<script>
-async function buy(tier){
-  const el=event.target; el.textContent='Redirecting…';
-  const r=await fetch(`/checkout/${tier}`,{method:'POST'});
-  const j=await r.json();
-  if(j.ok&&j.data.checkout_url){location.href=j.data.checkout_url;}
-  else{el.textContent='Try again';alert('Checkout unavailable: '+(j.detail&&(j.detail.error||j.detail.message)||'error'));}
-}
-</script>
 </body>
 </html>
