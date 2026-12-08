@@ -85,7 +85,7 @@ async def auth(
                 "error": "missing_api_key",
                 "message": "Provide 'Authorization: Bearer mig_...' header. " + _KEY_SIGNUP_HELP["free_key"],
                 **_KEY_SIGNUP_HELP,
-                "get_free_key_url": "https://market-insight-global.com/docs-page#get-access",
+                "get_free_key_url": "https://market-insight-global.com/docs#get-access",
                 "docs_url": "https://market-insight-global.com/docs",
             },
         )
@@ -97,7 +97,7 @@ async def auth(
             detail={
                 "error": "invalid_api_key",
                 "message": "Unknown API key.",
-                "get_free_key_url": "https://market-insight-global.com/docs-page#get-access",
+                "get_free_key_url": "https://market-insight-global.com/docs#get-access",
             },
         )
     if not row["active"]:
@@ -159,6 +159,37 @@ async def meter(request: Request, call_next):
     if notice := getattr(request.state, "quota_notice", None):
         response.background = BackgroundTask(quota_notices.send, DB._path, *notice)
     return response
+
+
+_PUBLIC_HOST = "market-insight-global.com"
+_PUBLIC_HTML_PATHS = {"/", "/docs", "/pricing", "/bundle", "/terms", "/privacy"}
+_RETIRED_HOSTS = {"py-lib-repository.dev", "www.py-lib-repository.dev"}
+
+
+@app.middleware("http")
+async def canonical_public_pages(request: Request, call_next):
+    host = request.headers.get("host", "").partition(":")[0].lower().rstrip(".")
+    if host in _RETIRED_HOSTS:
+        return PlainTextResponse(
+            "This site has been retired.\n", status_code=410, headers={"Cache-Control": "no-store"},
+        )
+
+    path = request.scope["path"]
+    canonical_path = path[:-1] if len(path) > 2 and path.endswith("/") else path
+    if canonical_path == "/docs-page":
+        canonical_path = "/docs"
+    if (
+        request.method in {"GET", "HEAD"}
+        and host in {_PUBLIC_HOST, f"www.{_PUBLIC_HOST}"}
+        and canonical_path in _PUBLIC_HTML_PATHS
+        and (request.scope["scheme"] != "https" or host != _PUBLIC_HOST or path != canonical_path)
+    ):
+        query = request.scope["query_string"].decode("latin-1")
+        target = f"https://{_PUBLIC_HOST}{canonical_path}"
+        if query:
+            target += f"?{query}"
+        return RedirectResponse(target, status_code=308, headers={"Cache-Control": "no-store"})
+    return await call_next(request)
 
 
 # ------------------------------------------------------------- endpoints -
@@ -317,7 +348,7 @@ async def stripe_webhook(request: Request):
 
 
 
-@app.get("/bundle", response_class=HTMLResponse, include_in_schema=False)
+@app.api_route("/bundle", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
 def bundle_page():
     return (STATIC_DIR / "bundle.html").read_text()
 
@@ -328,31 +359,29 @@ STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 
 
 
-@app.get("/", response_class=HTMLResponse, include_in_schema=False)
-async def home_router(request: Request):
-    host = (request.headers.get("host") or "").split(":")[0]
-    if "py-lib" in host:
-        return (STATIC_DIR / "templates" / "docs.html").read_text()
+@app.api_route("/", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
+async def home_router():
     return VIEWS.get_template("home.html").render(plans=TIERS, plan_names=PLAN_NAMES)
 
 
-@app.get("/pricing", response_class=HTMLResponse, include_in_schema=False)
+@app.api_route("/pricing", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
 def pricing_page():
     return VIEWS.get_template("pricing.html").render(plans=TIERS, plan_names=PLAN_NAMES)
 
 
+@app.head("/terms", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/terms", response_class=HTMLResponse)
 def service_terms():
     return (STATIC_DIR / "templates" / "terms.html").read_text()
 
 
+@app.head("/privacy", response_class=HTMLResponse, include_in_schema=False)
 @app.get("/privacy", response_class=HTMLResponse)
 def service_privacy():
     return (STATIC_DIR / "templates" / "privacy.html").read_text()
 
 
-@app.get("/docs", response_class=HTMLResponse, include_in_schema=False)
-@app.get("/docs-page", response_class=HTMLResponse, include_in_schema=False)
+@app.api_route("/docs", methods=["GET", "HEAD"], response_class=HTMLResponse, include_in_schema=False)
 async def docs_page():
     return (STATIC_DIR / "templates" / "docs.html").read_text()
 
@@ -478,7 +507,7 @@ def _registry_auth():
 # ---- SEO: sitemap.xml + robots.txt (shared module) ----
 import sys as _sse
 _sse.path.insert(0, str(_RUNTIME))
-from seo import mount_seo_routes as _msr, audit_pages as _audp
+from _runtime.seo import mount_seo_routes as _msr, audit_pages as _audp
 _SEO_INFO = _msr(app, 'mig')
 
 

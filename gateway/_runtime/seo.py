@@ -18,7 +18,7 @@ _SITES = {
 }
 # Pages advertised per product (curated — real routes only; no admin/API/auth/checkout/webhook/mcp).
 _PAGES = {
-    "mig":          ["/", "/docs-page", "/bundle"],
+    "mig":          ["/", "/docs", "/bundle"],
     "dropradar":    ["/", "/docs", "/bundle"],
     "breachwatch":  ["/", "/docs", "/bundle"],
     "edgescope":    ["/", "/docs", "/bundle"],
