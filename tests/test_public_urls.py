@@ -60,7 +60,7 @@ class PublicUrlTests(TestCase):
         self.assertIn('id="get-access"', docs.text)
         sitemap = ET.fromstring(CLIENT.get(ORIGIN + "/sitemap.xml").content)
         urls = {entry.text for entry in sitemap.findall(".//{*}loc")}
-        self.assertEqual(urls, {ORIGIN + "/", ORIGIN + "/docs", ORIGIN + "/bundle"})
+        self.assertEqual(urls, {ORIGIN + "/", ORIGIN + "/docs"})
 
     def test_api_discovery_and_unauthenticated_rest_on_www_do_not_redirect(self):
         alias = "https://www.market-insight-global.com"
