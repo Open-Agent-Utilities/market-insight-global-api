@@ -17,7 +17,7 @@ SCHEMA = {
     "type": "object", "required": ["issuer"], "additionalProperties": False,
     "properties": {
         "issuer": {"type": "string", "minLength": 1, "maxLength": 16},
-        "cursor": {"anyOf": [{"type": "string", "pattern": CURSOR_PATTERN},
+        "cursor": {"anyOf": [{"type": "string", "pattern": edgar_batch.UPDATES_CURSOR_PATTERN},
                              {"type": "null"}]},
         "limit": {"type": "integer", "minimum": 1, "maximum": LIMIT, "default": 10},
     },
@@ -138,15 +138,17 @@ def amended_filing(raw, amendment, originals):
     return matches[0] if len(matches) == 1 else None
 
 
-async def page_from_index(edgar, client, payload, cik, cursor, limit):
+async def page_from_index(edgar, client, payload, cik, cursor, limit, *, after_empty=False, link_amendments=True):
     name, rows, unusable = indexed_reports(payload, cik)
     if unusable != 0:
         page = {"status": "index_incomplete", "filings": [], "next_cursor": cursor,
                 "has_more": None, "unusable_index_rows": unusable}
     else:
-        page = edgar_batch.update_page(rows, cursor, limit)
+        page = edgar_batch.update_page(rows, cursor, limit, after_empty=after_empty)
         if page["status"] == "cursor_outside_coverage":
             page.pop("next_cursor")
+        if not link_amendments:
+            return name, page
         amendments = [row for row in page["filings"] if row["is_amendment"] and row["document_url"]]
         originals = [row for row in rows if row["form"] == "8-K"]
         try:
@@ -165,8 +167,8 @@ async def page_from_index(edgar, client, payload, cik, cursor, limit):
 
 
 async def updates(edgar, issuer, cursor, limit):
-    if cursor is not None and not edgar_batch._accession(cursor):
-        raise ValueError("Send a SEC accession cursor.")
+    if cursor not in (None, edgar_batch.EMPTY_CURSOR) and not edgar_batch._accession(cursor):
+        raise ValueError("Send a SEC accession or observed-empty cursor.")
     async with httpx.AsyncClient(headers={"User-Agent": sec.USER_AGENT}, timeout=6, follow_redirects=False) as client:
         cik = await edgar.cik(client, issuer)
         source = f"{sec.SEC_DATA}/submissions/CIK{cik}.json"
@@ -174,4 +176,4 @@ async def updates(edgar, issuer, cursor, limit):
         name, page = await page_from_index(edgar, client, payload, cik, cursor, limit)
     return {"issuer": {"cik": cik, "name": name}, "source_url": source,
             "coverage": "recent_index_by_acceptance_time",
-            "observed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), **page}
+            "observed_utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), **edgar_batch.external_checkpoint(page)}

@@ -8,3 +8,4 @@ caddy.log
 __pycache__/
 *.pyc
 .env
+*.sqlite*

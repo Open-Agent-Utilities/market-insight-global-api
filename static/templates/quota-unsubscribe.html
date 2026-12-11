@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Quota emails · Market Insight Global</title>
+<style>
+{% include "site-styles.html" %}
+form{margin-top:20px}
+label,input{display:block}
+input{width:100%;max-width:28rem;padding:10px;font:inherit;border:1px solid #4b5563;border-radius:4px}
+form p{margin-bottom:12px}
+</style>
+{% if result != "done" %}<script src="/static/quota-unsubscribe.js" defer></script>{% endif %}
+</head>
+<body>
+<main class="wrap">
+  <a class="logo" href="/">Market Insight Global</a>
+  {% if result == "done" %}
+  <h1>Quota emails turned off</h1>
+  <p>You will continue to receive API quota information in your API responses.</p>
+  {% else %}
+  <h1>Turn off quota emails</h1>
+  <p>Confirm to stop monthly quota emails for your Market Insight Global API account.</p>
+  {% if result == "invalid" %}
+  <p role="alert">This unsubscribe code is invalid. Open the full link from your quota email and try again.</p>
+  {% elif result == "unavailable" %}
+  <p role="alert">Unsubscribing is temporarily unavailable. Open your email link and try again later.</p>
+  {% endif %}
+  <form method="post" action="/quota-email/unsubscribe">
+    <div id="quota-code">
+      <p id="quota-code-help">Open the full unsubscribe link from your quota email, or paste the code after the # in that link.</p>
+      <label for="token">Unsubscribe code</label>
+      <input id="token" name="token" autocomplete="off" spellcheck="false" minlength="43" maxlength="43" required aria-describedby="quota-code-help">
+    </div>
+    <button class="cta" type="submit">Turn off quota emails</button>
+  </form>
+  {% endif %}
+</main>
+</body>
+</html>

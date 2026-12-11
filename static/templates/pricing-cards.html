@@ -1,0 +1,14 @@
+<div class="plans">
+{% for tier, plan in plans.items() %}
+  <section class="card{% if tier == 'builder' %} hl{% endif %}">
+    <{{ plan_heading }}>{{ plan_names[tier] }}</{{ plan_heading }}>
+    <p><span class="price">€{{ plan.price_eur }}</span><span class="per"> / month</span></p>
+    <p class="plan-details">{{ "{:,}".format(plan.monthly_quota) }} API calls per month</p>
+    {% if plan.price_eur %}
+    <a class="cta" href="/pay/{{ tier }}">Choose {{ plan_names[tier] }}</a>
+    {% else %}
+    <a class="cta" href="/docs#get-access">Get a free API key</a>
+    {% endif %}
+  </section>
+{% endfor %}
+</div>
