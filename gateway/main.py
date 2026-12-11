@@ -554,7 +554,11 @@ def _registry_auth():
 import sys as _sse
 _sse.path.insert(0, str(_RUNTIME))
 from _runtime.seo import mount_seo_routes as _msr, audit_pages as _audp
+import _runtime.seo as _mig_seo
+from content_routes import ContentPaths, content_router
+_mig_seo._PAGES['mig'] = ContentPaths(STATIC_DIR, _mig_seo._PAGES['mig'])
 _SEO_INFO = _msr(app, 'mig')
+app.include_router(content_router(STATIC_DIR))
 
 
 
