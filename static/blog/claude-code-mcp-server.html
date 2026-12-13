@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Claude Code MCP Server: Add One with claude mcp add</title>
+<meta name="description" content="Add an MCP server to Claude Code with claude mcp add: HTTP transport, Bearer header, .mcp.json config, scopes and how to check it connected.">
+<link rel="canonical" href="https://market-insight-global.com/blog/claude-code-mcp-server">
+<meta name="robots" content="index,follow">
+<meta property="og:type" content="article">
+<meta property="og:title" content="Claude Code MCP Server: Add One with claude mcp add">
+<meta property="og:description" content="Add an MCP server to Claude Code with claude mcp add: HTTP transport, Bearer header, .mcp.json config, scopes and how to check it connected.">
+<meta property="og:url" content="https://market-insight-global.com/blog/claude-code-mcp-server">
+<meta property="og:image" content="https://market-insight-global.com/static/og.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="/static/content.css">
+</head>
+<body>
+<div class="wrap">
+<header>
+<div class="site-header">
+<a class="logo" href="/">Market Insight Global</a>
+<nav aria-label="Main">
+<a href="/docs">API docs</a>
+<a href="/pricing">Pricing</a>
+</nav>
+</div>
+</header>
+<main>
+<article>
+<h1>Claude Code MCP server: how to add one</h1>
+<p class="lede">A Claude Code MCP server is a tool server you register with <code>claude mcp add</code>. Remote servers use the HTTP transport, which Claude Code recommends. The command below connects <a href="/docs">Market Insight Global (MIG)</a> as the worked example, and the same pattern fits any remote server.</p>
+
+<h2>Add an MCP server to Claude Code</h2>
+<p>The syntax for a remote server is:</p>
+<pre><code>claude mcp add --transport http &lt;name&gt; &lt;url&gt;</code></pre>
+<p>With the MIG endpoint and a Bearer key, the full command is:</p>
+<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>
+<ul>
+<li><code>mig</code> is the name you choose. You use it later in <code>claude mcp get</code> and <code>claude mcp remove</code>.</li>
+<li><code>--transport http</code> selects the Streamable HTTP transport.</li>
+<li>The URL is the server's MCP endpoint.</li>
+<li><code>--header</code> sends the key with every request. Replace <code>YOUR_KEY</code> with your own.</li>
+</ul>
+<p>A local server that runs as a process on your machine is a stdio server: <code>claude mcp add &lt;name&gt; -- &lt;command&gt;</code>. The double dash separates Claude's own options, such as <code>--env</code> and <code>--scope</code>, from the command that starts the server. SSE is deprecated in favour of HTTP, and WebSocket servers are configured only in JSON.</p>
+
+<aside class="product" aria-label="About Market Insight Global">
+<div>
+<h2>Market Insight Global</h2>
+<p>Financial data APIs for developers and AI agents, over REST and an MCP endpoint. Macro series, market snapshots and SEC lookups from one key. The free tier includes 500 calls a month, no card needed.</p>
+<a class="cta" href="/">See the API</a>
+</div>
+<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp \
+--header "Authorization: Bearer YOUR_KEY"</code></pre>
+</aside>
+
+<h2>Claude Code MCP config: .mcp.json and scopes</h2>
+<p>The same server as a JSON entry looks like this:</p>
+<pre><code>{
+  "mcpServers": {
+    "mig": {
+      "type": "http",
+      "url": "https://market-insight-global.com/mcp",
+      "headers": {
+        "Authorization": "Bearer YOUR_KEY"
+      }
+    }
+  }
+}</code></pre>
+<ul>
+<li><strong>The type field is required.</strong> A <code>url</code> entry without <code>type</code> is read as a stdio server, so Claude Code skips it and reports a config error. <code>streamable-http</code> is accepted as an alias for <code>http</code>.</li>
+<li><strong>Add a JSON entry from the command line.</strong> <code>claude mcp add-json</code> takes the object inside <code>mcpServers</code>, not the wrapper.</li>
+<li><strong>Scope decides where it is stored.</strong> <code>claude mcp add</code> writes to local scope. Add <code>--scope project</code> to write <code>.mcp.json</code> at the project root, or <code>--scope user</code> to make the server available in all your projects.</li>
+<li><strong>Share it by committing.</strong> A project-scoped <code>.mcp.json</code> is shared with your team through version control. Keep a real key out of that file and out of git.</li>
+</ul>
+
+<h2>Check that the server connected</h2>
+<pre><code>claude mcp list
+claude mcp get mig
+claude mcp remove mig</code></pre>
+<p><code>claude mcp list</code> shows a status next to each server: Connected, Needs authentication or Failed to connect. <code>claude mcp get mig</code> shows the details for one server. Inside a session, <code>/mcp</code> shows the same status.</p>
+<p>A server from a project <code>.mcp.json</code> shows Pending approval until you run <code>claude</code> interactively and approve it.</p>
+<p>Once MIG is connected, Claude Code can call its tools: FRED macro series, market snapshots, the US yield curve, news sentiment, GDP vintages, SEC Form 4 and 8-K updates, 13F comparison and GLEIF LEI lookups. For a worked SEC example, see <a href="/blog/sec-xbrl-api">comparing quarterly revenue and net income</a>.</p>
+
+<h2>Other MCP clients</h2>
+<p>MIG publishes a config for each of these clients on the <a href="/">homepage</a>.</p>
+<div class="table-scroll">
+<table>
+<thead><tr><th>Client</th><th>Where it goes</th><th>Shape</th></tr></thead>
+<tbody>
+<tr><td>Claude Code</td><td><code>claude mcp add</code> or <code>.mcp.json</code></td><td><code>type</code> http, <code>url</code>, <code>headers</code></td></tr>
+<tr><td>Cursor</td><td><code>mcp.json</code></td><td><code>url</code> and <code>headers</code> under <code>mcpServers</code></td></tr>
+<tr><td>Claude Desktop</td><td><code>claude_desktop_config.json</code></td><td><code>npx -y mcp-remote</code> with the URL and an <code>AUTH_HEADER</code> environment variable</td></tr>
+</tbody>
+</table>
+</div>
+<p>Setup instructions written for another client convert directly. Add <code>"type": "http"</code> to any entry that has a <code>url</code>, then pass the object inside <code>mcpServers</code> to <code>claude mcp add-json</code>.</p>
+
+<h2>Get an API key</h2>
+<p>A free key needs only an email address, no card, and includes 500 calls per month. Paid plans are Starter at 9 EUR for 10,000 calls, Builder at 19 EUR for 50,000 and Pro at 49 EUR for 250,000, all per month. Details are on the <a href="/pricing">pricing page</a>.</p>
+
+<section class="faq">
+<h2>FAQ</h2>
+<h3>What is Streamable HTTP?</h3>
+<p>It is the MCP specification's HTTP transport. The server exposes a single endpoint that accepts POST and GET, and it can optionally stream several messages with Server-Sent Events. Claude Code's <code>http</code> transport connects to it.</p>
+<h3>What happens with a missing or wrong Bearer key?</h3>
+<p>The server will not connect. In <code>claude mcp list</code> it appears as Needs authentication or Failed to connect instead of Connected. Check the header value, then remove and add the server again.</p>
+<h3>Should I use project or user scope?</h3>
+<p>Use project scope when the whole team needs the server, since the entry lives in <code>.mcp.json</code> and is committed with the code. Use user scope for a server only you need, across every project. Local scope, the default, keeps it private to the current project.</p>
+<h3>Should I pick stdio or HTTP?</h3>
+<p>Pick HTTP for a hosted service such as MIG, because there is nothing to install. Pick stdio when the tool must run on your machine with direct access to files or local scripts.</p>
+</section>
+
+<aside class="product" aria-label="Get a free API key">
+<div>
+<h2>Connect Claude Code to financial data</h2>
+<p>Get a free MIG key, no card needed, and run one command to add it.</p>
+<a class="cta" href="/">Get a free API key</a>
+</div>
+<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp \
+--header "Authorization: Bearer YOUR_KEY"</code></pre>
+</aside>
+</article>
+</main>
+<footer>
+<p><a href="/docs">API docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
+</footer>
+</div>
+</body>
+</html>
