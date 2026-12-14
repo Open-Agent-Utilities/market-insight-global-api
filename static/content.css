@@ -42,3 +42,4 @@ main article a{color:var(--accent)}
 .product pre{margin:0}
 main article .product a.cta{color:#fff}
 .faq h3{margin-top:20px}
+main article code{overflow-wrap:anywhere}
