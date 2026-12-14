@@ -62,7 +62,7 @@
       "type": "http",
       "url": "https://market-insight-global.com/mcp",
       "headers": {
-        "Authorization": "Bearer YOUR_KEY"
+        "Authorization": "Bearer ${MIG_KEY}"
       }
     }
   }
@@ -71,7 +71,7 @@
 <li><strong>The type field is required.</strong> A <code>url</code> entry without <code>type</code> is read as a stdio server, so Claude Code skips it and reports a config error. <code>streamable-http</code> is accepted as an alias for <code>http</code>.</li>
 <li><strong>Add a JSON entry from the command line.</strong> <code>claude mcp add-json</code> takes the object inside <code>mcpServers</code>, not the wrapper.</li>
 <li><strong>Scope decides where it is stored.</strong> <code>claude mcp add</code> writes to local scope. Add <code>--scope project</code> to write <code>.mcp.json</code> at the project root, or <code>--scope user</code> to make the server available in all your projects.</li>
-<li><strong>Share it by committing.</strong> A project-scoped <code>.mcp.json</code> is shared with your team through version control. Keep a real key out of that file and out of git.</li>
+<li><strong>Share it by committing.</strong> A project-scoped <code>.mcp.json</code> is shared with your team through version control. Keep a real key out of that file and out of git. Claude Code replaces <code>${MIG_KEY}</code> with that environment variable, so each person sets their own: <code>export MIG_KEY=YOUR_KEY</code>.</li>
 </ul>
 
 <h2>Check that the server connected</h2>

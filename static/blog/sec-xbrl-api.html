@@ -60,7 +60,7 @@ cur, prev = quarters[ends[-1]], quarters[ends[-2]]
 gap = date.fromisoformat(cur["start"]) - date.fromisoformat(prev["end"])
 assert gap.days == 1, "a quarter is missing between these two"
 print((cur["val"] - prev["val"]) / prev["val"] * 100)</code></pre>
-<p>Percent change is the difference over the earlier value: 1,000 growing to 1,100 is 10%. Each line above guards against one of the traps below.</p>
+<p>Percent change is the difference over the earlier value: 1,000 growing to 1,100 is 10%. Each line above guards against one of the traps below. Many companies do not report the fourth quarter on its own, so right after a 10-K the script still compares Q3 with Q2, and after the next first-quarter 10-Q it stops at the "quarter is missing" check. Work that quarter out as shown below under "Q4 is derived". The SEC also limits automated access to <a href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">10 requests a second</a>.</p>
 
 <aside class="product" aria-label="About Market Insight Global">
 <div>
