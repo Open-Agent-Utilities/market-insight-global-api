@@ -201,8 +201,17 @@ sleep 2
 
 UA='Mozilla/5.0 (Macintosh; Intel Mac OS X 14_0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36 clickspal-publish'
 cb() { echo "cb=$RANDOM$(date +%s)"; }
-code() { curl -s -o /dev/null --max-time 20 -A "$UA" -w '%{http_code}' "$ORIGIN$1?$(cb)" || true; }
-sitemap=$(curl -fsS --max-time 20 -A "$UA" "$ORIGIN/sitemap.xml?$(cb)") || smoke_fail "sitemap fetch failed"
+# A page can fail for a few seconds while a deploy rolls out, so ask up to four times before calling it broken.
+code() {  # path [expected status, default 200]
+  local want=${2:-200} c n
+  for n in 1 2 3 4; do
+    c=$(curl -s -o /dev/null --max-time 20 -A "$UA" -w '%{http_code}' "$ORIGIN$1?$(cb)" || true)
+    [ "$c" = "$want" ] && break
+    [ "$n" = 4 ] || sleep 5
+  done
+  printf '%s' "$c"
+}
+sitemap=$(curl -fsS --retry 3 --retry-delay 5 --retry-all-errors --max-time 20 -A "$UA" "$ORIGIN/sitemap.xml?$(cb)") || smoke_fail "sitemap fetch failed"
 for p in / /sitemap.xml; do c=$(code "$p"); [ "$c" = 200 ] || smoke_fail "$p answered $c"; done
 count=0
 for f in ${present[@]+"${present[@]}"}; do
@@ -210,6 +219,7 @@ for f in ${present[@]+"${present[@]}"}; do
   if [[ "$f" == *.js ]]; then
     c=$(code "/$rel"); [ "$c" = 200 ] || smoke_fail "/$rel answered $c"
   else
+    c=$(code "$url"); [ "$c" = 200 ] || smoke_fail "$url answered $c"
     headers=$(curl -s -D - -o /dev/null --max-time 20 -A "$UA" "$ORIGIN$url?$(cb)" || true)
     c=$(printf '%s' "$headers" | head -1 | awk '{print $2}')
     [ "$c" = 200 ] || smoke_fail "$url answered $c"
@@ -220,7 +230,7 @@ for f in ${present[@]+"${present[@]}"}; do
 done
 for f in ${removed[@]+"${removed[@]}"}; do
   rel=${f#static/}; url="/${rel%.html}"; [[ "$f" == *.js ]] && url="/$rel"
-  c=$(code "$url"); [ "$c" = 404 ] || smoke_fail "removed $url answered $c"
+  c=$(code "$url" 404); [ "$c" = 404 ] || smoke_fail "removed $url answered $c"
   printf '%s' "$sitemap" | grep -qF "<loc>$ORIGIN$url</loc>" && smoke_fail "removed $url is still in the sitemap"
   count=$((count + 1))
 done
