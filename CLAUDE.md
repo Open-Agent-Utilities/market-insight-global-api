@@ -10,6 +10,7 @@ This clone tracks the `live` branch of the VPS checkout (`oa-vps:apps/mig`). Pus
 - Each file is a complete HTML document. It is read per request, so publishing needs no restart. The sitemap lists every page automatically.
 - Shared stylesheet: `static/content.css` (the site styles from `static/templates/site-styles.html` plus article rules), linked as `/static/content.css`. Wrap content in `<div class="wrap">` like the home page.
 - Routing lives in `gateway/content_routes.py` (wired in `gateway/main.py`).
+- Add each new article, guide or tool page to `static/tools/index.html`.
 
 ## Lint rules (enforced by `bash scripts/clickspal-publish.sh --lint`)
 - No inline `<script>` code, no `<style>` blocks, no `style=` attributes, no `on*=` handlers (the CSP blocks them).

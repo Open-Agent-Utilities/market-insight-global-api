@@ -12,6 +12,7 @@ set -euo pipefail
 HOST=market-insight-global.com
 APP=mig
 SHARED_CSS=static/content.css
+HUB=static/tools/index.html
 # ---------------------
 VPS=oa-vps
 ORIGIN="https://$HOST"
@@ -21,21 +22,29 @@ cd "$REPO"
 fail() { echo "PUBLISH REFUSED: $*" >&2; exit 1; }
 retry() { local n; for n in 1 2 3 4; do "$@" && return 0; [ "$n" = 4 ] && return 1; sleep 10; done; }
 
-lint() {  # lint the given files (paths relative to the repo); prints problems, exits 1 on any
-  python3 - "$HOST" "$@" <<'PY'
+lint() {  # lint the given files and check the hub against the current content tree
+  python3 - "$HOST" "$HUB" "$@" <<'PY'
 import re, sys, pathlib
-host, files = sys.argv[1], sys.argv[2:]
+from html.parser import HTMLParser
+from urllib.parse import unquote, urljoin, urlsplit
+
+host, hub_file, *files = sys.argv[1:]
+kinds = ("blog", "guides", "tools")
 slug_re = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 bad = 0
 def problem(f, msg):
     global bad; bad += 1; print(f"LINT {f}: {msg}")
+
+def valid_slug(slug):
+    return len(slug) <= 80 and slug_re.fullmatch(slug)
+
 for f in files:
     p = pathlib.Path(f)
     kind, name = p.parent.name, p.name
     stem, ext = p.stem, p.suffix
-    if p.parent.parent.name != "static" or kind not in ("blog", "guides", "tools"):
+    if p.parent.parent.name != "static" or kind not in kinds:
         problem(f, "not in static/blog, static/guides or static/tools"); continue
-    if not (len(stem) <= 80 and slug_re.fullmatch(stem)):
+    if not valid_slug(stem):
         problem(f, "slug must be lowercase letters, digits and single hyphens, at most 80 characters")
     if ext == ".js":
         if kind != "tools": problem(f, "scripts are allowed only in static/tools")
@@ -67,6 +76,51 @@ for f in files:
         re.search(r"""<meta\b[^>]*\bcontent\s*=\s*["']([^"']*)["'][^>]*\bname\s*=\s*["']description["']""", s, re.I)
     if not d or not d.group(1).strip(): problem(f, "missing meta description")
     if "—" in s or "–" in s: problem(f, "em or en dash in copy")
+
+class HubLinks(HTMLParser):
+    def __init__(self):
+        super().__init__()
+        self.hrefs = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            href = dict(attrs).get("href")
+            if href:
+                self.hrefs.append(href)
+
+hub = pathlib.Path(hub_file)
+if not hub.is_file():
+    problem(hub, f"missing hub file; create {hub}")
+else:
+    links = HubLinks()
+    links.feed(hub.read_text(encoding="utf-8"))
+    hub_url = f"https://{host}/{hub.parent.name}/{hub.stem}"
+    linked = set()
+    for href in links.hrefs:
+        try:
+            url = urlsplit(urljoin(hub_url, href))
+        except ValueError:
+            problem(hub, f"invalid link: {href}")
+            continue
+        if url.scheme not in ("http", "https") or url.netloc.lower() != host:
+            continue
+        kind, _, slug = unquote(url.path)[1:].removesuffix("/").partition("/")
+        if kind not in kinds:
+            continue
+        suffix = ".html"
+        if kind == "tools" and slug.endswith(".js"):
+            slug, suffix = slug[:-3], ".js"
+        folder = pathlib.Path("static") / kind
+        target = folder / (slug + suffix)
+        if not valid_slug(slug) or not target.is_file() or target.resolve().parent != folder.resolve():
+            problem(hub, f"dead hub link {href}; no served file at {target}")
+        else:
+            linked.add(target)
+
+    for kind in kinds:
+        for page in sorted((pathlib.Path("static") / kind).glob("*.html")):
+            if page.is_file() and page != hub and page not in linked:
+                problem(page, f"missing from hub; add a link for {page} to {hub}")
 sys.exit(1 if bad else 0)
 PY
 }
@@ -75,10 +129,10 @@ content_files() { find static/blog static/guides static/tools -type f 2>/dev/nul
 
 if [ "${1:-}" = "--lint" ]; then
   files=$(content_files)
-  [ -n "$files" ] || { echo "LINT OK: no content pages yet."; exit 0; }
   # shellcheck disable=SC2086
-  lint $files && echo "LINT OK: $(echo "$files" | wc -l | tr -d ' ') files."
-  exit
+  lint $files
+  echo "LINT OK: $(echo "$files" | wc -l | tr -d ' ') files."
+  exit 0
 fi
 
 [ "$(git rev-parse --abbrev-ref HEAD)" = live ] || fail "not on the live branch"
@@ -124,7 +178,7 @@ while IFS= read -r f; do
   [ "$f" = "$SHARED_CSS" ] && continue
   if [ -f "$f" ]; then present+=("$f"); else removed+=("$f"); fi
 done <<< "$changed"
-[ ${#present[@]} -eq 0 ] || lint "${present[@]}" || fail "lint failed"
+lint ${present[@]+"${present[@]}"} || fail "lint failed"
 
 # From here on, any failure reverts the publish commits and pushes the revert.
 published=0; smoke_ok=0
