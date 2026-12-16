@@ -2,6 +2,7 @@
 
 GET/HEAD /blog/{slug}, /guides/{slug} and /tools/{slug} return static/<kind>/<slug>.html.
 /tools/{slug}.js returns static/tools/<slug>.js (browser-only tool scripts, same origin).
+/.well-known/release.txt returns the commit this checkout is on. The site tool and its hourly check read it.
 Files are read on every request, so a published page goes live without a restart.
 ContentPaths re-scans the folders on every iteration, for the sitemap.
 """
@@ -68,6 +69,18 @@ def content_router(static) -> APIRouter:
         def endpoint(slug: str) -> Response:
             return read(kind, slug)
         return endpoint
+
+    @router.api_route("/.well-known/release.txt", methods=["GET", "HEAD"], name="release")
+    def release() -> Response:
+        git = static.parent / ".git"
+        try:
+            commit = (git / "refs/heads/live").read_text().strip()
+        except OSError:  # git packs refs into one file now and then
+            packed = (git / "packed-refs").read_text() if (git / "packed-refs").is_file() else ""
+            commit = next((line.split()[0] for line in packed.splitlines() if line.endswith(" refs/heads/live")), "")
+        if not commit:
+            raise HTTPException(404)
+        return Response(commit + "\n", media_type="text/plain; charset=utf-8", headers={"Cache-Control": "no-store", "X-Robots-Tag": "noindex"})
 
     for kind in KINDS:
         router.add_api_route(f"/{kind}/{{slug}}", endpoint_for(kind), methods=["GET", "HEAD"], name=f"content_{kind}")
