@@ -1,4 +1,4 @@
-"""Read-only operations report and successful MCP call ledger."""
+"""Read-only operations report and successful MCP call ledger (attribution v3)."""
 
 from collections import Counter
 from contextlib import closing
@@ -24,8 +24,9 @@ ADMIN_TOKEN = re.compile(r"stats_[A-Za-z0-9_-]{43}")
 HASH_FIELDS = {"principal_hashes", "non_test_principal_hashes"}
 RULE_FIELDS = HASH_FIELDS | {"emails", "email_alias_patterns", "operator_labels"}
 COHORTS = {True: "test", False: "non_test", None: "unattributed"}
+FOUR_BUCKETS = ("operator_test", "eval_bot", "external_human", "unattributed")
 CANARY_LABEL = re.compile(r"OA quota canary [0-9a-f]{12}")
-FIXED_CANARY_LABELS = {"portfolio-stats-test", "ms02-public-install-proof"}
+FIXED_CANARY_LABELS = {"portfolio-stats-test", "ms02-public-install-proof", "oa-anon-mcp-trial"}
 PRODUCT_CANARY_LABELS = {
     "mig": re.compile(r"(?:OAF-09|OAU-04) canary [0-9a-f]{12}"),
     "dropradar": re.compile(r"(?:Drop R2|MS-16|OAF-10) canary [0-9a-f]{12}|fr-shortlist-release [0-9a-f]{16}"
@@ -34,6 +35,24 @@ PRODUCT_CANARY_LABELS = {
     "edgescope": re.compile(r"Edge R2 canary [0-9a-f]{12}|OAU-01 disposable release proof"),
     "onchainwatch": re.compile(r"ocw-r2-canary:[0-9a-f]{12}"),
 }
+OPERATOR_TEST_DOMAINS = frozenset({
+    "openagents.dev",
+    "mail.grokbot.com",
+    "internal.openagents",
+    "test.org",
+    "x.org",
+    "example.com",
+    "example.org",
+    "market-insight-global.com",
+    "consensus-protocol-v4.org",
+    "identity-breach-response.org",
+    "edge-compliance-node.org",
+    "digital-asset-mart.org",
+    "global-transit-authority.org",
+})
+EVAL_BOT_DOMAINS = frozenset({
+    "fastmesh.dev",
+})
 DOMAIN_LABEL = re.compile(r"[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?")
 EMAIL_LOCAL = re.compile(r"[a-z0-9!#$%&'*+/=?^_`{|}~.-]{1,64}")
 EMAIL_ALIAS_PATTERN = re.compile(r"([a-z0-9._-]+\+[a-z0-9._-]+-)\*(@[a-z0-9.-]+)")
@@ -181,8 +200,6 @@ class PortfolioStats:
                     if day == self._last_marked_day:
                         continue
                     try:
-                        # The gateway database can be write-locked when an observation fails.
-                        # Keep its gap marker in a separate append-only file, with no usage data.
                         flags = os.O_WRONLY | os.O_CREAT | os.O_APPEND | os.O_NOFOLLOW
                         with os.fdopen(os.open(self.gap_path, flags, 0o600), "ab") as handle:
                             handle.write(f"{day}\n".encode("ascii"))
@@ -200,6 +217,23 @@ class PortfolioStats:
                 return {int(line) for line in handle if line.strip()}
         except FileNotFoundError:
             return set()
+
+    def _classify_key(self, principal, email, verified_email, label, rules):
+        domain = email.rpartition("@")[2] if email else None
+        if (principal in rules["principal_hashes"] or verified_email in rules["emails"]
+                or email in rules["emails"]
+                or _is_test_alias(verified_email, rules["email_alias_patterns"])
+                or _is_test_alias(email, rules["email_alias_patterns"])
+                or label in FIXED_CANARY_LABELS or CANARY_LABEL.fullmatch(label)
+                or (self.canary_label and self.canary_label.fullmatch(label))
+                or label in rules["operator_labels"]
+                or domain in OPERATOR_TEST_DOMAINS):
+            return "operator_test", True
+        if domain in EVAL_BOT_DOMAINS:
+            return "eval_bot", None
+        if principal in rules["non_test_principal_hashes"] or domain is not None:
+            return "external_human", False
+        return "unattributed", None
 
     def snapshot(self, rules):
         now = int(self.clock())
@@ -227,11 +261,15 @@ class PortfolioStats:
         gap_days = self._gap_days()
 
         active = {}
+        anon_by_principal = {}
+        anon_tools = {days: Counter() for days in WINDOWS}
         per_tool = {cohort: {days: Counter() for days in WINDOWS} for cohort in COHORTS.values()}
+        per_bucket_tools = {b: {days: Counter() for days in WINDOWS} for b in FOUR_BUCKETS}
         orphan_calls = {days: 0 for days in WINDOWS}
         orphan_keys = {days: set() for days in WINDOWS}
         key_details = {}
         issued = {cohort: Counter() for cohort in COHORTS.values()}
+        bucket_issued = {b: Counter() for b in FOUR_BUCKETS}
         for key in keys:
             principal = key["key_hash"]
             verified_email = _email(key["verified_email"])
@@ -239,35 +277,41 @@ class PortfolioStats:
             label = key["label"] or ""
             if not email and label.lower().startswith("self-serve:"):
                 email = _email(label[len("self-serve:"):])
-            is_test = None
-            if (principal in rules["principal_hashes"] or verified_email in rules["emails"]
-                    or _is_test_alias(verified_email, rules["email_alias_patterns"])
-                    or label in FIXED_CANARY_LABELS or CANARY_LABEL.fullmatch(label)
-                    or (self.canary_label and self.canary_label.fullmatch(label))
-                    or label in rules["operator_labels"]):
-                is_test = True
-            elif principal in rules["non_test_principal_hashes"]:
-                is_test = False
+            bucket, is_test = self._classify_key(principal, email, verified_email, label, rules)
             cohort = COHORTS[is_test]
             signup = _signup_time(key["created_utc"])
             issued[cohort]["total"] += 1
+            bucket_issued[bucket]["total"] += 1
             for days in WINDOWS:
                 if signup is not None and lower[days] <= signup.timestamp() <= now:
                     issued[cohort][days] += 1
-            key_details[principal] = (key["tier"], email, is_test, signup,
+                    bucket_issued[bucket][days] += 1
+            key_details[principal] = (key["tier"], email, is_test, bucket, signup,
                                       json.loads(key["source"]) if key["source"] else None)
 
         for call in calls:
             principal, tool = call["principal"], call["tool"]
+            if isinstance(principal, str) and principal.startswith("anon:"):
+                entry = anon_by_principal.setdefault(principal, {7: 0, 30: 0, "last_call": call["last_call"]})
+                entry["last_call"] = max(entry["last_call"], call["last_call"])
+                for days in WINDOWS:
+                    count = call[f"calls_{days}d"]
+                    if count:
+                        anon_tools[days][tool] += count
+                        entry[days] += count
+                continue
             known_key = key_details.get(principal)
             orphan_status = True if principal in rules["principal_hashes"] else None
+            orphan_bucket = "operator_test" if orphan_status is True else "unattributed"
             cohort = COHORTS[known_key[2] if known_key is not None else orphan_status]
+            bucket = known_key[3] if known_key is not None else orphan_bucket
             summary = active.setdefault(principal, {7: 0, 30: 0, "last_call": call["last_call"]})
             summary["last_call"] = max(summary["last_call"], call["last_call"])
             for days in WINDOWS:
                 count = call[f"calls_{days}d"]
                 if count:
                     per_tool[cohort][days][tool] += count
+                    per_bucket_tools[bucket][days][tool] += count
                     summary[days] += count
                     if known_key is None:
                         orphan_calls[days] += count
@@ -275,9 +319,9 @@ class PortfolioStats:
 
         def detail(principal, counts):
             retained = principal in key_details
-            tier, email, is_test, signup, source = key_details.get(
-                principal, (None, None, True if principal in rules["principal_hashes"] else None, None, None))
-            # Separate report IDs from the internal key hashes and from other products.
+            tier, email, is_test, bucket, signup, source = key_details.get(
+                principal, (None, None, True if principal in rules["principal_hashes"] else None,
+                            "operator_test" if principal in rules["principal_hashes"] else "unattributed", None, None))
             key_id = hashlib.sha256(f"portfolio-stats:{self.product}:{principal}".encode()).hexdigest()
             count, last = observations.get(principal, (0, None))
             return {"key_id": key_id, "signup_date": _utc(signup.timestamp()) if signup else None,
@@ -286,7 +330,8 @@ class PortfolioStats:
                     "call_count": count, "call_count_7d": counts[7], "call_count_30d": counts[30],
                     "last_call_time": _utc(last) if last is not None else None,
                     "signup_email_domain": email.rpartition("@")[2] if email else None,
-                    "signup_attribution": source, "is_test": is_test, "key_record_retained": retained}
+                    "signup_attribution": source, "is_test": is_test, "cohort": bucket,
+                    "key_record_retained": retained}
 
         active_keys = [detail(principal, counts) for principal, counts in active.items()]
         active_keys.sort(key=lambda key: (key["last_call_time"] or "", key["key_id"]), reverse=True)
@@ -296,9 +341,13 @@ class PortfolioStats:
 
         totals = {"keys_issued_total": len(keys)}
         metrics = {cohort: {"keys_issued_total": issued[cohort]["total"]} for cohort in COHORTS.values()}
+        bucket_metrics = {b: {"keys_issued_total": bucket_issued[b]["total"]} for b in FOUR_BUCKETS}
+        anon_summary = {}
         for days in WINDOWS:
             suffix = f"{days}d"
             key_counts = Counter(COHORTS[key["is_test"]] for key in active_keys if key[f"call_count_{suffix}"] > 0)
+            bucket_key_counts = Counter(key["cohort"] for key in active_keys if key[f"call_count_{suffix}"] > 0)
+            bucket_repeat_counts = Counter(key["cohort"] for key in active_keys if key[f"call_count_{suffix}"] >= 2)
             all_tools = Counter()
             for cohort, values in metrics.items():
                 tools = per_tool[cohort][days]
@@ -307,6 +356,19 @@ class PortfolioStats:
                 values[f"active_keys_{suffix}"] = key_counts[cohort]
                 values[f"tool_calls_{suffix}"] = sum(tools.values())
                 values[f"tool_calls_by_tool_{suffix}"] = dict(sorted(tools.items()))
+            for b, values in bucket_metrics.items():
+                tools = per_bucket_tools[b][days]
+                values[f"keys_issued_{suffix}"] = bucket_issued[b][days]
+                values[f"active_keys_{suffix}"] = bucket_key_counts[b]
+                values[f"repeat_keys_2plus_{suffix}"] = bucket_repeat_counts[b]
+                values[f"tool_calls_{suffix}"] = sum(tools.values())
+                values[f"tool_calls_by_tool_{suffix}"] = dict(sorted(tools.items()))
+            anon_unique = sum(1 for entry in anon_by_principal.values() if entry[days] > 0)
+            anon_repeat = sum(1 for entry in anon_by_principal.values() if entry[days] >= 2)
+            anon_summary[f"unique_ips_{suffix}"] = anon_unique
+            anon_summary[f"repeat_ips_2plus_calls_{suffix}"] = anon_repeat
+            anon_summary[f"tool_calls_{suffix}"] = sum(anon_tools[days].values())
+            anon_summary[f"tool_calls_by_tool_{suffix}"] = dict(sorted(anon_tools[days].items()))
             totals[f"keys_issued_{suffix}"] = sum(counts[days] for counts in issued.values())
             totals[f"active_keys_{suffix}"] = sum(key_counts.values())
             totals[f"tool_calls_{suffix}"] = sum(all_tools.values())
@@ -316,9 +378,23 @@ class PortfolioStats:
             gaps = sorted(day for day in gap_days if lower[days] // DAY <= day <= now // DAY)
             totals[f"usage_gap_utc_dates_{suffix}"] = [_utc(day * DAY)[:10] for day in gaps]
             totals[f"usage_window_has_known_gaps_{suffix}"] = lower[days] < started or bool(gaps) or gap_unavailable
+
+        ext_7d_repeat = bucket_metrics["external_human"]["repeat_keys_2plus_7d"]
+        anon_7d_repeat = anon_summary["repeat_ips_2plus_calls_7d"]
+        traction = {
+            "external_human_keys_total": bucket_metrics["external_human"]["keys_issued_total"],
+            "external_human_keys_7d": bucket_metrics["external_human"]["keys_issued_7d"],
+            "external_human_active_7d": bucket_metrics["external_human"]["active_keys_7d"],
+            "external_human_repeat_2plus_calls_7d": ext_7d_repeat,
+            "anonymous_trial_unique_ips_7d": anon_summary["unique_ips_7d"],
+            "anonymous_trial_repeat_2plus_ips_7d": anon_7d_repeat,
+            "total_real_external_callers_2plus_7d": ext_7d_repeat + anon_7d_repeat,
+        }
         return {"product": self.product, "as_of": _utc(now), "usage_history_started_at": _utc(started),
-                "attribution_version": 2, "missed_calls_since_process_start": dropped,
-                **totals, "active_keys": active_keys, "inactive_keys": inactive_keys, **metrics, **extra}
+                "attribution_version": 3, "missed_calls_since_process_start": dropped,
+                **totals, "active_keys": active_keys, "inactive_keys": inactive_keys,
+                **metrics, "cohorts": bucket_metrics, "anonymous_trial": anon_summary,
+                "traction_summary": traction, **extra}
 
     def router(self):
         router = APIRouter()

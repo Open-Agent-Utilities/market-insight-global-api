@@ -233,11 +233,11 @@ async def macro(request: Request, dataset: str = "CPI", limit: int = 24,
     if limit < 1:
         raise HTTPException(422, detail={"error": "invalid_limit"})
     limit = min(limit, 24 if row["tier"] == "free" else 240)
-    ttl = min(21600, tier_row["max_freshness_min"] * 60)
+    ttl = 86400 if row["tier"] == "free" else tier_row["max_freshness_min"] * 60
     data = await pd.macro_series(dataset, limit, ttl_seconds=ttl)
     if "error" in data:
         raise HTTPException(400, detail=data["error"])
-    return ok(data, freshness_hours=24 if row["tier"] == "free" else tier_row["max_freshness_min"] / 60)
+    return ok(data, freshness_hours=round(ttl / 3600, 4))
 
 
 @app.get("/v1/markets/snapshot")
@@ -246,7 +246,7 @@ async def markets(request: Request, symbols: str = "SPY,QQQ,BTC-EUR",
     row, remaining = authpair
     request.state.mig_key = row
     syms = [s.strip().upper() for s in symbols.split(",") if s.strip()][:12 if row["tier"] != "free" else 3]
-    ttl_seconds = min(900, TIERS[row["tier"]]["max_freshness_min"] * 60)
+    ttl_seconds = TIERS[row["tier"]]["max_freshness_min"] * 60
     data = await pd.market_snapshot(syms, ttl_seconds=ttl_seconds)
     return ok(data, max_quote_cache_age_seconds=ttl_seconds)
 
@@ -255,7 +255,7 @@ async def markets(request: Request, symbols: str = "SPY,QQQ,BTC-EUR",
 async def curve(request: Request, country: str = "US", authpair: tuple = Depends(auth)):
     row, remaining = authpair
     request.state.mig_key = row
-    data = await pd.yield_curve(country, ttl_seconds=min(900, TIERS[row["tier"]]["max_freshness_min"] * 60))
+    data = await pd.yield_curve(country, ttl_seconds=TIERS[row["tier"]]["max_freshness_min"] * 60)
     if "error" in data:
         raise HTTPException(400, detail=data["error"])
     return ok(data)
@@ -266,7 +266,7 @@ async def news(request: Request, hours: int = 24, authpair: tuple = Depends(auth
     row, remaining = authpair
     request.state.mig_key = row
     hours = max(1, min(hours, 168))
-    data = await pd.news_sentiment(hours=hours, ttl_seconds=min(1800, TIERS[row["tier"]]["max_freshness_min"] * 60))
+    data = await pd.news_sentiment(hours=hours, ttl_seconds=TIERS[row["tier"]]["max_freshness_min"] * 60)
     return ok(data, items_visible=len(data.get("items", [])))
 
 
