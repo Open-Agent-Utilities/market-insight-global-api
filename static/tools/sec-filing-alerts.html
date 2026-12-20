@@ -3,85 +3,88 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SEC Filing Alerts by Ticker | Build an EDGAR Feed</title>
-<meta name="description" content="Create SEC filing alerts for a company with an EDGAR feed. Choose all filings, Form 4, 8-K, 10-K or 10-Q and copy the link into your feed reader.">
+<title>SEC Filing Alerts &amp; Catalyst Checker by Ticker | Market Insight Global</title>
+<meta name="description" content="Check live SEC Form 4 insider buys, 8-K structural red flags, and XBRL anomalies for any US ticker, plus generate a clean EDGAR Atom feed and OPML export.">
 <link rel="canonical" href="https://market-insight-global.com/tools/sec-filing-alerts">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="website">
-<meta property="og:title" content="SEC Filing Alerts by Ticker | Build an EDGAR Feed">
-<meta property="og:description" content="Create SEC filing alerts for a company with an EDGAR feed. Choose all filings, Form 4, 8-K, 10-K or 10-Q and copy the link into your feed reader.">
+<meta property="og:title" content="SEC Filing Alerts &amp; Catalyst Checker by Ticker">
+<meta property="og:description" content="Live SEC Form 4 cluster buys, 8-K red flags, XBRL checks, and instant EDGAR Atom/OPML alert links for any US stock ticker.">
 <meta property="og:url" content="https://market-insight-global.com/tools/sec-filing-alerts">
 <meta property="og:image" content="https://market-insight-global.com/static/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/static/content.css?v=3">
+<link rel="stylesheet" href="/static/content.css?v=5">
 <link rel="modulepreload" href="/tools/sec-tickers.js">
-<script type="module" src="/tools/sec-filing-alerts.js"></script>
+<script type="module" src="/tools/sec-filing-alerts.js?v=3"></script>
 </head>
 <body>
 <div class="wrap tools">
 <header>
 <div class="site-header">
-<a class="logo" href="/">Market Insight Global</a>
+<a class="logo" href="/"><span class="logo-mark" aria-hidden="true"></span>Market Insight Global</a>
 <nav aria-label="Main">
-<a href="/tools/index">Free tools</a>
-<a href="/docs">API docs</a>
-<a class="cta secondary" href="/">See Market Insight Global</a>
+<a href="/#alpha-tape">Alpha Tape</a>
+<a href="/pricing">Pricing</a>
+<a href="/docs">Docs</a>
+<a href="/tools/index">Guides &amp; Tools</a>
+<a class="nav-cta" href="/docs#get-access">Free API Key</a>
 </nav>
 </div>
 </header>
 <main>
 <article>
-<h1 id="tool-title">SEC Filing Alerts by Ticker</h1>
-<p class="lede">Enter a ticker and add the resulting EDGAR feed to your feed reader to receive new filings.</p>
+<h1 id="tool-title">SEC Filing Alerts &amp; Catalyst Checker</h1>
+<p class="lede">Enter any US stock ticker to run a live SEC catalyst and red-flag check (Form 4 open-market buys, 8-K red flags, XBRL anomalies) and build an instant EDGAR Atom feed or OPML export.</p>
 
 <div class="tool-slot">
 <form method="post" autocomplete="off" aria-labelledby="tool-title" novalidate>
 <div class="tool-controls">
 <label for="ticker">Stock ticker
-<input id="ticker" type="text" placeholder="AAPL" spellcheck="false" autocapitalize="characters" required aria-describedby="ticker-error">
+<input id="ticker" type="text" placeholder="NVDA" spellcheck="false" autocapitalize="characters" required aria-describedby="ticker-error">
 </label>
-<label for="filing">Filing type
-<select id="filing">
+<label for="filing">Feed filter
+<span class="select-wrap"><select id="filing">
 <option value="">All filings</option>
-<option value="4">Form 4</option>
-<option value="8-K">8-K</option>
-<option value="10-K">10-K</option>
-<option value="10-Q">10-Q</option>
-</select>
+<option value="4">Form 4 (Insiders)</option>
+<option value="8-K">Form 8-K (Events)</option>
+<option value="10-K">Form 10-K (Annual)</option>
+<option value="10-Q">Form 10-Q (Quarterly)</option>
+</select></span>
 </label>
-<button class="cta" type="submit" disabled>Create feed</button>
+<button class="cta" type="submit" disabled>Check &amp; Build Feed</button>
 </div>
-<noscript>Enable JavaScript to look up a ticker in your browser.</noscript>
+<noscript>Enable JavaScript to check live SEC catalysts and generate an EDGAR feed.</noscript>
 <p id="ticker-error" class="tool-error" role="alert"></p>
 <div id="result" class="tool-result" hidden>
 <h2 id="company" aria-live="polite"></h2>
+<div id="live-verdict" class="alpha-card" aria-live="polite"></div>
 <label for="feed">EDGAR Atom feed link</label>
 <textarea id="feed" readonly rows="3" spellcheck="false" aria-describedby="company"></textarea>
 <div class="tool-actions">
 <button id="copy" class="cta secondary" type="button">Copy feed link</button>
 <button id="download" class="cta secondary" type="button">Download OPML</button>
+<a class="cta secondary" href="/#alpha-tape">Open Full Alpha Tape</a>
 </div>
 <p id="action-status" role="status"></p>
-<p>Subscribe with this link or import the OPML file in your feed reader, then turn on notifications for the feed.</p>
-<p>The SEC limits some automated requests. If your reader can't load the feed, try another reader.</p>
+<p class="verdict-note">Want automated cursor-based polling without RSS limits? Use <code>mig_watch</code> via <a href="/docs">MIG MCP</a>. Informational SEC data only, not investment advice.</p>
 </div>
 </form>
-<p class="tool-source"><a href="https://www.sec.gov/files/company_tickers_exchange.json">SEC company ticker and exchange directory</a> · December 8, 2026</p>
+<p class="tool-source">Powered by official <a href="https://www.sec.gov/files/company_tickers_exchange.json">SEC EDGAR submissions, Form 4 XML, and XBRL companyfacts</a>.</p>
 </div>
 
 <section class="faq">
 <h2>SEC filing alerts FAQ</h2>
-<h3>Can I get SEC filing alerts by email?</h3>
-<p>Choose a feed reader that supports email notifications. Subscribe to the feed, then turn on email alerts or schedule an email digest in your reader.</p>
-<h3>Can I follow one filing type only?</h3>
-<p>Choose Form 4 for insider transactions, 8-K for current reports, 10-K for annual reports or 10-Q for quarterly reports. Filing type filters can include amendments, such as 8-K/A filings in an 8-K feed. To compare the figures in those reports, see <a href="/blog/sec-xbrl-api">SEC quarterly financial facts</a>.</p>
-<h3>Can I monitor a whole sector?</h3>
-<p>Create one feed per company and group the feeds in your reader. Share classes with the same SEC identifier (CIK) use the same feed. For automated checks, your application can <a href="/docs#sec-watch">watch several companies</a> or <a href="/docs#sec-updates">poll Form 4 and 8-K together</a> for one ticker.</p>
+<h3>What does the live catalyst check inspect?</h3>
+<p>It queries MIG's live SEC engine for the ticker's 90-day open-market Form 4 buys (stripping 10b5-1 plans and tax withholding), material 8-K items (auditor exits, restatements, executive departures, Friday after-close filings), and YoY XBRL earnings-quality flags.</p>
+<h3>How do I monitor multiple tickers automatically in an AI agent?</h3>
+<p>Connect <a href="/blog/claude-code-mcp-server">MIG MCP in Claude Code</a> or <a href="/blog/how-to-add-mcp-to-cursor">Cursor</a> and call <code>mig_watch</code> to register, poll, and cursor-replay Form 4 and 8-K events across 25 to unlimited issuers.</p>
+<h3>Can I compare quarterly revenue and cash flow programmatically?</h3>
+<p>Yes. See our <a href="/blog/sec-xbrl-api">SEC XBRL API forensic diffs guide</a> or test <code>mig_financials_diff</code> keyless over MCP.</p>
 </section>
 </article>
 </main>
 <footer>
-<p><a href="/tools/index">Free tools</a> · <a href="/docs">API docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
+<p><a href="/">Home</a> · <a href="/tools/index">Guides &amp; Tools</a> · <a href="/docs">API Docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
 </footer>
 </div>
 </body>

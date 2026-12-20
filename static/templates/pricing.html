@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Pricing · Market Insight Global</title>
-<meta name="description" content="Compare monthly API call limits and prices for Market Insight Global.">
+<title>Pricing | Market Insight Global</title>
+<meta name="description" content="Compare monthly API and MCP plans for Market Insight Global: free keyless SEC Alpha Tape trial, Starter EUR 29, Builder EUR 79, and Pro EUR 149.">
 <link rel="canonical" href="https://market-insight-global.com/pricing">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <style>{% include "site-styles.html" %}</style>
@@ -15,32 +15,34 @@
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://market-insight-global.com/pricing">
 <meta property="og:title" content="Market Insight Global Pricing">
-<meta property="og:description" content="Compare monthly API call limits and prices for Market Insight Global.">
+<meta property="og:description" content="Monthly plans for MIG SEC Catalyst and Red-Flag Alpha Tape API and MCP server.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="Market Insight Global Pricing">
-<meta name="twitter:description" content="Compare monthly API call limits and prices for Market Insight Global.">
+<meta name="twitter:description" content="Monthly plans for MIG SEC Catalyst and Red-Flag Alpha Tape API and MCP server.">
 <meta name="twitter:image" content="https://market-insight-global.com/static/og.png">
 </head>
 <body>
 <header>
-  <div class="wrap site-header">
-    <a class="logo" href="/">Market Insight Global</a>
+  <div class="site-header">
+    <a class="logo" href="/"><span class="logo-mark" aria-hidden="true"></span>Market Insight Global</a>
     <nav aria-label="Main navigation">
+      <a href="/#alpha-tape">Alpha Tape</a>
       <a href="/pricing" aria-current="page">Pricing</a>
       <a href="/docs">Docs</a>
-      <a href="mailto:support@market-insight-global.com">Contact</a>
+      <a href="/tools/index">Guides &amp; Tools</a>
+      <a class="nav-cta" href="/docs#get-access">Free API Key</a>
     </nav>
   </div>
 </header>
 <main class="wrap">
-  <h1>API pricing</h1>
-  <p class="sub">Plan quotas reset on the first day of each month at 00:00 UTC. Paid plans are billed monthly through Stripe. If you choose a plan here, save the new API key shown after payment.</p>
-  <p>To upgrade an existing API key, use a Checkout link marked <code>updates_existing_key</code> in its quota response.</p>
+  <h1>API &amp; MCP Pricing</h1>
+  <p class="sub">Start with 15 keyless read-only MCP calls/day right now. Upgrade to Starter, Builder, or Pro via Stripe when you need larger issuer watchlists, deeper replay history, or commercial API limits. Quotas reset on the 1st of each month at 00:00 UTC.</p>
   {% set plan_heading = "h2" %}
   {% include "pricing-cards.html" %}
-  <p>Need more capacity? <a href="mailto:support@market-insight-global.com?subject=MIG%20Institutional">Contact us about institutional plans</a>.</p>
+  <p style="font-size:14px;color:var(--muted)">To upgrade an existing API key in place, use the signed <code>updates_existing_key</code> link in its quota response. Need institutional seats or custom SLA? <a href="mailto:support@market-insight-global.com?subject=MIG%20Institutional" style="color:var(--accent)">Contact us</a>.</p>
+  <p class="disclaimer">Informational SEC data and computed signals only, not investment advice. Existing legacy subscribers retain their original renewal price and plan entitlements.</p>
   <footer>
-    <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a>
+    <a href="/">Home</a> · <a href="/docs">Docs</a> · <a href="/tools/index">Guides &amp; Tools</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a>
   </footer>
 </main>
 </body>

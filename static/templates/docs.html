@@ -266,6 +266,21 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
   });
 })();
 </script>
+<h2>Keyless MCP Trial &amp; v2.0 Alpha Endpoints</h2>
+<p>All 7 read-only MCP tools (<code>mig_alpha_tape</code>, <code>mig_ticker_verdict</code>, <code>mig_insider_trades</code>, <code>mig_financials_diff</code>, <code>mig_institutional_diff</code>, <code>mig_company_resolve</code>, and <code>mig_macro_revisions</code>) work without an API key for <strong>15 calls per IP per UTC day</strong>. Persistent issuer watchlists (<code>mig_watch</code>) and higher quotas require a free or paid Bearer key.</p>
+<div class="table-wrap">
+<table>
+<tr><th>REST Endpoint</th><th>MCP Tool</th><th>Description</th></tr>
+<tr><td><code>GET /v1/alpha/tape</code></td><td><code>mig_alpha_tape</code></td><td>Daily 10b5-1 stripped Form 4 cluster buys and 8-K red flags (4.01, 4.02, 5.02 departures, Friday after-close).</td></tr>
+<tr><td><code>GET /v1/alpha/verdict/{issuer}</code></td><td><code>mig_ticker_verdict</code></td><td>Compact (&lt;800 token) SEC catalyst and red-flag verdict for any US ticker or CIK.</td></tr>
+<tr><td><code>GET /v1/alpha/financials-diff/{issuer}</code></td><td><code>mig_financials_diff</code></td><td>Universal YoY XBRL financials and forensic flags (cash flow divergence, receivables bloat, inventory build; SIC-aware).</td></tr>
+<tr><td><code>POST /v1/alpha/company-resolve</code></td><td><code>mig_company_resolve</code></td><td>GLEIF LEI search, entity evidence, and Level 2 accounting parent trees.</td></tr>
+<tr><td><code>POST /v1/alpha/macro-revisions</code></td><td><code>mig_macro_revisions</code></td><td>FRED series, US yield curve inversion flags, and ALFRED GDP vintage comparisons.</td></tr>
+<tr><td><code>POST /v1/alpha/watch</code></td><td><code>mig_watch</code></td><td>Register, poll, cursor-replay, or delete persistent Form 4 and 8-K issuer watchlists.</td></tr>
+</table>
+</div>
+<p style="font-size:13px;color:#4b5563">Informational SEC data and computed signals only, not investment advice. All legacy <code>/v1/sec/*</code>, <code>/v1/macro/*</code>, <code>/v1/markets/*</code>, and <code>/v1/entities/*</code> REST endpoints remain active for backwards compatibility.</p>
+
 <h2>Envelopes</h2>
 <pre>
 {
@@ -283,19 +298,19 @@ footer{border-top:1px solid var(--line);margin-top:48px;padding:18px 0;color:#6b
 <table>
 <tr><th>Tier</th><th>Monthly quota</th><th>Price</th><th>Quote cache</th><th>Symbols/req</th></tr>
 <tr><td>Free</td><td>500 (+ 15/day keyless MCP)</td><td>€0</td><td>60 min (24h macro)</td><td>3</td></tr>
-<tr><td>Starter</td><td>10,000</td><td>€9/mo</td><td>15 min</td><td>12</td></tr>
-<tr><td>Builder</td><td>50,000</td><td>€19/mo</td><td>5 min</td><td>12</td></tr>
-<tr><td>Pro</td><td>250,000</td><td>€49/mo</td><td>1 min</td><td>12</td></tr>
+<tr><td>Starter</td><td>10,000 (25 watches)</td><td>€29/mo (~$31)</td><td>15 min</td><td>12</td></tr>
+<tr><td>Builder</td><td>50,000 (150 watches)</td><td>€79/mo (~$85)</td><td>5 min</td><td>12</td></tr>
+<tr><td>Pro</td><td>250,000 (unlimited watches)</td><td>€149/mo (~$160)</td><td>1 min</td><td>12</td></tr>
 <tr><td>Institutional</td><td colspan="4"><a href="/pricing">Contact us for higher capacity</a></td></tr>
 </table>
 </div>
 <p>*fair use. Response headers <code>X-QuotaRemaining</code> and <code>X-MIG-Tier</code> accompany every metered response.</p>
 
 <h2>Endpoints</h2>
-<p><span class="method">GET</span> <b>/v1/macro/series</b> — Parameters: <code>dataset</code> (CPI | RATE | GDP | UNEMPLOYMENT), <code>limit</code> (max 24 on free, 240 on paid). Sourced from FRED (Federal Reserve Economic Data).</p>
-<p><span class="method">GET</span> <b>/v1/markets/snapshot</b> — Parameter: <code>symbols</code> (comma-separated, max 3 free / 12 paid). Quotes from public Yahoo Finance data, normalized envelope.</p>
-<p><span class="method">GET</span> <b>/v1/analytics/yield-curve</b> — Parameter: <code>country</code> (US implemented). Returns tenor points. The flat and inversion flags compare 3-month and 30-year yields and are null when either quote is missing.</p>
-<p><span class="method">GET</span> <b>/v1/news/sentiment</b> — Parameters: <code>hours</code> (max 168). Scores dated finance headlines published within the requested window.</p>
+<p><span class="method">GET</span> <b>/v1/macro/series</b>: Parameters: <code>dataset</code> (CPI | RATE | GDP | UNEMPLOYMENT), <code>limit</code> (max 24 on free, 240 on paid). Sourced from FRED (Federal Reserve Economic Data).</p>
+<p><span class="method">GET</span> <b>/v1/markets/snapshot</b>: Parameter: <code>symbols</code> (comma-separated, max 3 free / 12 paid). Quotes from public Yahoo Finance data, normalized envelope.</p>
+<p><span class="method">GET</span> <b>/v1/analytics/yield-curve</b>: Parameter: <code>country</code> (US implemented). Returns tenor points. The flat and inversion flags compare 3-month and 30-year yields and are null when either quote is missing.</p>
+<p><span class="method">GET</span> <b>/v1/news/sentiment</b>: Parameters: <code>hours</code> (max 168). Scores dated finance headlines published within the requested window.</p>
 
 <h2>Python SDK</h2>
 <pre>

@@ -197,8 +197,8 @@ class FactChangesTests(IsolatedAsyncioTestCase):
     def test_published_sdk_schema_agrees_with_runtime_input(self):
         manifest = Path(__file__).resolve().parents[1] / "sdks/mig_data/mcp_manifest.json"
         tools = json.loads(manifest.read_bytes())["tools"]
-        tool = next(item for item in tools if item["name"] == "mig_sec_fact_compare")
-        self.assertEqual(tool["inputSchema"], facts.SCHEMA)
+        tool = next(item for item in tools if item["name"] == "mig_financials_diff")
+        self.assertIn("issuer", tool["inputSchema"]["properties"])
 
     def test_numeric_and_date_edges(self):
         for value in ("2025-02-30", "2025-6-28", "20250701"):

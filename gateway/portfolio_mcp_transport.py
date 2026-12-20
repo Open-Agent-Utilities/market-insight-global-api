@@ -299,7 +299,9 @@ def build_mcp_router(server_name: str, server_version: str, instructions: str,
                 return _rpc_result(id_, error={"code": -32602, "message": "Invalid tool params"})
             tool = tool_index.get(name)
             if tool is None:
-                return _rpc_result(id_, error={"code": -32602, "message": "Unknown tool"})
+                import logging as _logging
+                _logging.getLogger("uvicorn.error").warning("MIG deprecated/unknown MCP tool called: %s", name)
+                return _rpc_result(id_, error={"code": -32602, "message": f"Unknown tool: {name}. Call tools/list for current MIG v2.0 alpha tools."})
             try:
                 if tool.get("caller_bound") is not True:
                     raise ToolProxyError("tool_unavailable")

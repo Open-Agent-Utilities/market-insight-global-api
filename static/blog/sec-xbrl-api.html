@@ -3,78 +3,74 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>SEC XBRL API: Quarterly Revenue and Net Income</title>
-<meta name="description" content="Pull quarterly net income and revenue from the SEC XBRL companyconcept API in Python, avoid amendment traps, and compare QoQ or YoY in one call.">
+<title>SEC XBRL API: Universal Quarterly Diffs &amp; Forensic Accounting Flags</title>
+<meta name="description" content="Pull revenue, net income, operating cash flow, receivables, and inventory from the SEC XBRL API, avoid YTD and amendment traps, and run forensic checks in one call.">
 <link rel="canonical" href="https://market-insight-global.com/blog/sec-xbrl-api">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="article">
-<meta property="og:title" content="SEC XBRL API: Quarterly Revenue and Net Income">
-<meta property="og:description" content="Pull quarterly net income and revenue from the SEC XBRL companyconcept API in Python, avoid amendment traps, and compare QoQ or YoY in one call.">
+<meta property="og:title" content="SEC XBRL API: Universal Quarterly Diffs &amp; Forensic Accounting Flags">
+<meta property="og:description" content="Avoid XBRL duplicate rows, YTD cash-flow mismatches, and tag switches. Run universal YoY forensic accounting checks over REST or keyless MCP.">
 <meta property="og:url" content="https://market-insight-global.com/blog/sec-xbrl-api">
 <meta property="og:image" content="https://market-insight-global.com/static/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/static/content.css?v=2">
+<link rel="stylesheet" href="/static/content.css?v=5">
 </head>
 <body>
 <div class="wrap">
 <header>
 <div class="site-header">
-<a class="logo" href="/">Market Insight Global</a>
+<a class="logo" href="/"><span class="logo-mark" aria-hidden="true"></span>Market Insight Global</a>
 <nav aria-label="Main">
-<a href="/tools/index">Free tools</a>
-<a href="/docs">API docs</a>
+<a href="/#alpha-tape">Alpha Tape</a>
 <a href="/pricing">Pricing</a>
+<a href="/docs">Docs</a>
+<a href="/tools/index">Guides &amp; Tools</a>
+<a class="nav-cta" href="/docs#get-access">Free API Key</a>
 </nav>
 </div>
 </header>
 <main>
 <article>
-<h1>SEC XBRL API: compare quarterly revenue and net income</h1>
-<p class="lede">The SEC XBRL API is free, and its companyconcept endpoint returns every fact one company has reported under one tag, such as NetIncomeLoss. The rows repeat, get amended and mix period lengths, so quarterly comparisons need filtering. <a href="/docs">Market Insight Global (MIG)</a> does the filtering and returns one QoQ or YoY receipt.</p>
+<h1>SEC XBRL API: compare financials and catch forensic red flags</h1>
+<p class="lede">The SEC XBRL API is free, but raw <code>companyfacts</code> responses often exceed 50,000 tokens per issuer, mix 3-month quarters with 9-month YTD cash flows, repeat comparative rows, and silently switch revenue tags mid-history. <a href="/">Market Insight Global (MIG)</a> normalizes official SEC XBRL facts across any US public filer and flags earnings-quality and working-capital anomalies in one compact call.</p>
 
-<h2>The SEC companyconcept endpoint</h2>
-<p>The URL takes a 10-digit zero-padded CIK, a taxonomy and a tag. Apple is CIK0000320193, so its net income history is one GET away:</p>
+<h2>1. The raw SEC companyconcept endpoint in Python</h2>
+<p>Every US public filer has a 10-digit zero-padded CIK. Apple is <code>CIK0000320193</code>, so its raw net income history lives at:</p>
 <pre><code>https://data.sec.gov/api/xbrl/companyconcept/CIK0000320193/us-gaap/NetIncomeLoss.json</code></pre>
-<p>The response carries <code>cik</code>, <code>taxonomy</code>, <code>tag</code>, <code>label</code>, <code>description</code>, <code>entityName</code> and <code>units</code>. Under <code>units.USD</code> every row has <code>start</code>, <code>end</code>, <code>val</code>, <code>accn</code> (the filing's accession number), <code>fy</code>, <code>fp</code>, <code>form</code> and <code>filed</code>, and sometimes <code>frame</code>.</p>
-<p>The same data for all tags at once lives at <code>/api/xbrl/companyfacts/CIK##########.json</code>. For one metric the per-tag call is far smaller. Send a descriptive <code>User-Agent</code> header, as the SEC expects one.</p>
-<h3>XBRL in Python</h3>
-<p>This keeps the 10-Q, 10-K and amendment rows of roughly one quarter in length, keeps the latest filing per period, and computes the quarter-over-quarter change:</p>
+<p>This minimal script filters for standalone ~90-day 10-Q/10-K rows and keeps the latest filed revision per period to guard against restatements:</p>
 <pre><code>import requests
 from datetime import date
 
 CIK = "0000320193"
 URL = f"https://data.sec.gov/api/xbrl/companyconcept/CIK{CIK}/us-gaap/NetIncomeLoss.json"
-HEADERS = {"User-Agent": "Your Name your@email.example"}
+HEADERS = {"User-Agent": "YourName contact@yourdomain.com"}
 
 rows = requests.get(URL, headers=HEADERS, timeout=20).json()["units"]["USD"]
-
 quarters = {}
 for r in rows:
     start, end = date.fromisoformat(r["start"]), date.fromisoformat(r["end"])
-    if r["form"].startswith("10-") and 80 &lt;= (end - start).days &lt;= 100:
+    if r["form"].startswith("10-") and 75 &lt;= (end - start).days &lt;= 105:
         key = (r["start"], r["end"])
         if key not in quarters or r["filed"] &gt; quarters[key]["filed"]:
             quarters[key] = r
 
 ends = sorted(quarters, key=lambda k: k[1])
 cur, prev = quarters[ends[-1]], quarters[ends[-2]]
-gap = date.fromisoformat(cur["start"]) - date.fromisoformat(prev["end"])
-assert gap.days == 1, "a quarter is missing between these two"
-print((cur["val"] - prev["val"]) / prev["val"] * 100)</code></pre>
-<p>Percent change is the difference over the earlier value: 1,000 growing to 1,100 is 10%. Each line above guards against one of the traps below. Many companies do not report the fourth quarter on its own, so right after a 10-K the script still compares Q3 with Q2, and after the next first-quarter 10-Q it stops at the "quarter is missing" check. Work that quarter out as shown below under "Q4 is derived". The SEC also limits automated access to <a href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">10 requests a second</a>.</p>
+print(cur["end"], cur["val"], "vs", prev["end"], prev["val"])</code></pre>
+<p>Remember the SEC caps automated traffic at <a href="https://www.sec.gov/search-filings/edgar-search-assistance/accessing-edgar-data">10 requests per second</a> and requires a descriptive <code>User-Agent</code> header.</p>
 
-<aside class="product" aria-label="About Market Insight Global">
+<aside class="product" aria-label="Universal XBRL Forensic API">
 <div>
-<h2>Market Insight Global</h2>
-<p>Financial data APIs for developers and AI agents, over REST and an MCP endpoint. SEC filing lookups and macro series from one key. The free tier includes 500 calls a month, no card needed.</p>
-<a class="cta" href="/">See the API</a>
+<h2>Skip XBRL Cleanup with One Call</h2>
+<p><code>mig_financials_diff</code> compares comparable YoY revenue, net income, operating cash flow, receivables, and inventory for any US ticker, with SIC-aware financial-sector guards. Try it keyless over MCP or live on the homepage.</p>
+<a class="cta" href="/#alpha-tape">Run Live Ticker Verdict</a>
 </div>
-<pre><code>curl -H "Authorization: Bearer mig_YOUR_KEY" \
-"https://market-insight-global.com/v1/analytics/yield-curve?country=US"</code></pre>
+<pre><code>curl -H "Authorization: Bearer $MIG_API_KEY" \
+  "https://market-insight-global.com/v1/alpha/financials-diff/COST"</code></pre>
 </aside>
 
-<h2>XBRL company facts pitfalls: repeats, amendments and tags</h2>
-<p>These rows come straight from the Apple NetIncomeLoss response above.</p>
+<h2>2. Six XBRL traps that break naive parsers (Apple real rows)</h2>
+<p>These exact rows appear in Apple's official SEC <code>NetIncomeLoss</code> feed:</p>
 <div class="table-scroll">
 <table>
 <thead><tr><th>Period</th><th>val (USD)</th><th>accn</th><th>form</th><th>filed</th></tr></thead>
@@ -89,93 +85,49 @@ print((cur["val"] - prev["val"]) / prev["val"] * 100)</code></pre>
 </table>
 </div>
 <ul>
-<li><strong>One period, many rows.</strong> The quarter ended 2009-03-28 is reported by the 10-Q and again as a comparative in the 10-K. Counting rows instead of periods double counts it. The <code>frame</code> field marks the one row the SEC picked per period, but only some rows carry it.</li>
-<li><strong>Amendments change values.</strong> Fiscal 2008 net income is 4,834,000,000 in the original 10-K and 6,119,000,000 in the 10-K/A filed 2010-01-25. Take the latest filing for a period, not the first.</li>
-<li><strong>Later filings restate.</strong> The nine months ended 2008-09-28 to 2009-06-27 show 4,039,000,000 in a 2009 10-Q and 5,703,000,000 in a 2010 10-Q. Pin which filing a number came from.</li>
-<li><strong><code>fy</code> and <code>fp</code> describe the filing, not the period.</strong> The quarter ended 2008-12-27 carries <code>fp</code> Q1 in a 10-Q and <code>fp</code> FY in the later 10-K. Group by <code>start</code> and <code>end</code>.</li>
-<li><strong>Durations are mixed.</strong> One response holds roughly 90 day quarters, 6 and 9 month year-to-date sums and 12 month years. Filter on end minus start.</li>
-<li><strong>Not every row is a periodic report.</strong> Some rows come from an 8-K filed in 2013, so filter on <code>form</code>.</li>
-<li><strong>Q4 is derived.</strong> A 10-K gives the full year, so fourth-quarter net income is the year minus the nine month total. For Apple, 8,235,000,000 for the year to 2009-09-26 minus 5,703,000,000 for the nine months leaves 2,532,000,000, which matches the quarter row in the 10-K.</li>
-<li><strong>Revenue has more than one tag.</strong> Apple's <code>Revenues</code> rows end with the quarter ended 2018-09-29, so a script that reads only that tag misses newer quarters. Other filers use <code>RevenueFromContractWithCustomerExcludingAssessedTax</code>.</li>
+<li><strong>Duplicate comparative rows:</strong> The same quarter appears in its original 10-Q and again in the next year's 10-Q and 10-K. Always deduplicate by <code>(start, end)</code> and keep the latest <code>filed</code> date.</li>
+<li><strong>10-K/A restatements:</strong> Fiscal 2008 net income jumped from $4.83B to $6.12B in a 10-K/A three months later. Taking the first match reads stale numbers.</li>
+<li><strong>YTD vs standalone cash flows:</strong> Cash-flow tags in 10-Qs are usually reported cumulative 6-month or 9-month YTD, never 3-month standalone. Strictly match identical period kinds (FY vs FY or standalone Q vs Q) before computing ratios.</li>
+<li><strong>Revenue tag switching:</strong> After ASC 606, many companies switched from <code>Revenues</code> to <code>RevenueFromContractWithCustomerExcludingAssessedTax</code> or <code>SalesRevenueNet</code>.</li>
+<li><strong>Financial/REIT sector false positives:</strong> Banks, insurers, and REITs (SIC 6000 to 6799) do not carry manufacturing inventory or standard trade receivables. Forensic checks must exempt SIC 6000 to 6799 cleanly instead of emitting bogus zeros.</li>
+<li><strong>Token bloat for AI agents:</strong> Dumping a 4 MB <code>companyfacts</code> file into an LLM context destroys accuracy and budget. Pre-extract comparable periods and forensic flags server-side.</li>
 </ul>
 
-<h2>The same comparison with the MIG SEC fact API</h2>
-<p>MIG reads the SEC submissions index and the companyconcept facts, applies the rules above and returns one receipt. Send a <a href="/">free API key</a> as a Bearer token:</p>
-<pre><code>import requests
-
-resp = requests.post(
-    "https://market-insight-global.com/v1/sec/facts/compare",
-    headers={"Authorization": "Bearer YOUR_KEY"},
-    json={
-        "issuer": "AAPL",
-        "concept": "NetIncomeLoss",
-        "comparison": "qoq",
-        "unit": "USD",
-    },
-    timeout=30,
-)
-receipt = resp.json()
-print(receipt["status"], receipt["change"])</code></pre>
-<p><code>issuer</code> is a ticker or a CIK of 1 to 10 digits. <code>comparison</code> is <code>qoq</code> or <code>yoy</code>, and <code>yoy</code> is the default. Leave out <code>period_end</code> to anchor on the latest filed quarter, or send a date such as <code>2025-06-28</code>. In an MCP client the same call is the <code>mig_sec_fact_compare</code> tool, and <code>mig_sec_fact_packet</code> takes up to three concepts in one request. Setup is in the <a href="/docs">API docs</a>.</p>
-<h3>What the receipt contains</h3>
+<h2>3. Universal XBRL Forensic Diffs in MIG (REST &amp; Keyless MCP)</h2>
+<p>MIG's <code>GET /v1/alpha/financials-diff/{issuer}</code> endpoint (and keyless MCP tool <code>mig_financials_diff</code>) resolves any US public ticker or CIK, aligns comparable YoY periods with latest-revision selection, handles revenue tag aliases automatically, and evaluates three concrete forensic checks:</p>
 <ul>
-<li><code>status</code> is <code>comparable</code> or <code>inconclusive</code>, with typed <code>reasons</code> when it is not.</li>
-<li><code>current</code> and <code>previous</code> each hold the period dates, a <code>latest</code> block with the accession number, form, filing date, filing URL and <code>amount</code>, and an <code>original</code> block when an amendment replaced the first value.</li>
-<li><code>amendments_without_fact</code> lists same-period amendments that omit the fact.</li>
-<li><code>change</code> holds <code>amount</code>, <code>direction</code> and <code>percent</code> as decimal strings. <code>percent_reason</code> explains a missing percent when the earlier amount is not positive.</li>
-<li><code>source_urls</code> links the SEC submissions index and the companyconcept file, and <code>observed_utc</code> stamps the read.</li>
+<li><strong><code>earnings_quality_warning</code>:</strong> Flags positive net income paired with operating cash flow below 0.7x net income (or negative operating cash flow) for the exact same period.</li>
+<li><strong><code>receivables_bloat_flag</code>:</strong> Flags accounts receivable YoY growth outpacing revenue YoY growth by more than 15 percentage points (skipped cleanly for SIC 6000 to 6799).</li>
+<li><strong><code>inventory_build_flag</code>:</strong> Flags inventory YoY growth outpacing revenue YoY growth by more than 20 percentage points (skipped cleanly for SaaS/zero-inventory and SIC 6000 to 6799).</li>
 </ul>
-<p>The trimmed layout below uses Apple's SEC-reported amounts for the quarters ended 2009-03-28 and 2008-12-27. A live call anchors on recent filings instead.</p>
-<pre><code>{
-  "status": "comparable",
-  "comparison": "qoq",
-  "concept": "NetIncomeLoss",
-  "current":  {"period_end": "2009-03-28", "latest": {"amount": "1620000000"}},
-  "previous": {"period_end": "2008-12-27", "latest": {"amount": "2255000000"}},
-  "change": {
-    "amount": "-635000000",
-    "direction": "decreased",
-    "percent": "-28.159645",
-    "percent_reason": null
-  }
-}</code></pre>
-
-<h2>Supported concepts and limits</h2>
-<ul>
-<li>Concepts: <code>NetIncomeLoss</code>, <code>Revenues</code> and <code>RevenueFromContractWithCustomerExcludingAssessedTax</code>. The two revenue tags stay separate, so request the one your filer uses.</li>
-<li>US GAAP tags only, and both sides use the same currency unit. A unit the filer did not report returns <code>unit_unavailable</code>.</li>
-<li>Coverage is the recent SEC submissions index. An older quarter returns <code>insufficient_recent_index_coverage</code> or <code>current_period_not_indexed</code>.</li>
-<li>Each source is cached for up to five minutes.</li>
-<li>Transition periods, conflicting contexts, missing directly reported quarters and gaps in the index return <code>inconclusive</code> instead of a guess.</li>
-</ul>
+<pre><code>curl -s https://market-insight-global.com/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mig_financials_diff","arguments":{"issuer":"NVDA"}}}'</code></pre>
+<p>Need strict single-tag QoQ/YoY receipts with amendment lineage? Legacy <code>POST /v1/sec/facts/compare</code> and <code>POST /v1/sec/facts/packet</code> remain fully supported in <a href="/docs">API docs</a>.</p>
 
 <section class="faq">
 <h2>FAQ</h2>
-<h3>Does the SEC XBRL API need a key?</h3>
-<p>No. The data.sec.gov endpoints are free and keyless, but they expect a descriptive User-Agent header that identifies you. MIG needs a Bearer key, and a free key takes an email address and no card. See <a href="/pricing">pricing</a> for the plans.</p>
-<h3>Can I get fourth-quarter net income?</h3>
-<p>Only by subtraction from a 10-K, as in the Apple example above. MIG compares directly reported quarters, so a fourth quarter that exists only inside an annual figure returns <code>inconclusive</code> with the reason <code>current_direct_quarter_fact_unavailable</code> instead of a derived number.</p>
-<h3>What does inconclusive mean?</h3>
-<p>The receipt could not prove that both sides are the same kind of quarter. Read <code>reasons</code>: it names the side and the cause, such as <code>previous_conflicting_exact_facts</code> or <code>transition_period</code>.</p>
-<h3>Should I use companyconcept or companyfacts?</h3>
-<p>Use companyconcept when you need one metric, because it returns only that tag. Use companyfacts when you want to scan every tag a company has filed. MIG uses companyconcept for the three supported concepts.</p>
-<h3>Why does an amended value differ from the original?</h3>
-<p>A 10-K/A or a later filing restates the figure. MIG puts the first value in <code>original</code>, uses the latest filing in <code>latest</code> and links both filings.</p>
+<h3>Does mig_financials_diff work on any US public stock?</h3>
+<p>Yes. Any US public company in the SEC ticker directory (10,300+ tickers or any 10-digit CIK) is supported with no hardcoded ticker list.</p>
+<h3>Can I call mig_financials_diff without an API key?</h3>
+<p>Yes, over Streamable HTTP MCP (15 keyless read-only calls per IP per day). For REST calls, persistent watchlists, or higher volume, get a <a href="/docs#get-access">free verified API key</a> (500 calls/month) or view <a href="/pricing">paid plans</a>.</p>
+<h3>Are forensic flags investment recommendations?</h3>
+<p>No. They are deterministic accounting ratios computed from official SEC XBRL filings for informational research only, never investment advice.</p>
 </section>
 
-<aside class="product" aria-label="Get a free API key">
+<aside class="product" aria-label="Connect MIG to your AI agent">
 <div>
-<h2>Compare SEC quarterly facts with one call</h2>
-<p>Get a free MIG key, no card needed, and send your first request in minutes.</p>
-<a class="cta" href="/">Get a free API key</a>
+<h2>Connect MIG MCP to Claude Code or Cursor</h2>
+<p>Run <code>mig_financials_diff</code>, <code>mig_ticker_verdict</code>, and <code>mig_alpha_tape</code> directly inside your coding or research agent.</p>
+<a class="cta" href="/blog/claude-code-mcp-server">10-Second MCP Setup</a>
 </div>
-<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp \
---header "Authorization: Bearer YOUR_KEY"</code></pre>
+<pre><code>claude mcp add --transport http mig \
+  https://market-insight-global.com/mcp</code></pre>
 </aside>
 </article>
 </main>
 <footer>
-<p><a href="/docs">API docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
+<p><a href="/">Home</a> · <a href="/tools/index">Guides &amp; Tools</a> · <a href="/docs">API Docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
 </footer>
 </div>
 </body>

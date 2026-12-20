@@ -17,10 +17,10 @@ DEFAULT_DB = os.environ.get("MIG_DB_PATH", str(Path(__file__).resolve().parents[
 
 TIERS = {
     "free":    {"monthly_quota": 500,    "max_freshness_min": 60, "price_eur": 0},
-    "starter": {"monthly_quota": 10_000, "max_freshness_min": 15, "price_eur": 9},
-    "builder": {"monthly_quota": 50_000, "max_freshness_min": 5,  "price_eur": 19},
-    "pro_49":  {"monthly_quota": 250_000, "max_freshness_min": 1, "price_eur": 49},
-    "pro":     {"monthly_quota": 500_000, "max_freshness_min": 1, "price_eur": 79},
+    "starter": {"monthly_quota": 10_000, "max_freshness_min": 15, "price_eur": 29},
+    "builder": {"monthly_quota": 50_000, "max_freshness_min": 5,  "price_eur": 79},
+    "pro_49":  {"monthly_quota": 250_000, "max_freshness_min": 1, "price_eur": 149},
+    "pro":     {"monthly_quota": 500_000, "max_freshness_min": 1, "price_eur": 149},
 }
 
 

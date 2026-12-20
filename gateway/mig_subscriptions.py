@@ -130,11 +130,11 @@ def _plan(subscription, *, allow_legacy_inline):
     metadata = _object(subscription.get("metadata"))
     if "oa_tier" in metadata:
         tier = metadata["oa_tier"]
-        if not isinstance(tier, str) or metadata.get("oa_product") != "mig" or tier not in paid_catalog.PRICE_EUROS:
+        if not isinstance(tier, str) or metadata.get("oa_product") != "mig" or tier not in paid_catalog.PRODUCT_PRICE_EUROS["mig"]:
             return None
-        if price["unit_amount"] != paid_catalog.PRICE_EUROS[tier] * 100:
+        if price["unit_amount"] not in paid_catalog.allowed_amounts_cents("mig", tier):
             return None
-        return paid_catalog.stored_tier("mig", tier), identifier
+        return ("pro" if tier == "pro" and price["unit_amount"] == 7900 else paid_catalog.stored_tier("mig", tier)), identifier
     for tier, amount in LEGACY_CHECKOUT_AMOUNTS.items():
         if price["unit_amount"] == amount:
             if identifier == LEGACY_QUOTA_PRICE_IDS[tier]:

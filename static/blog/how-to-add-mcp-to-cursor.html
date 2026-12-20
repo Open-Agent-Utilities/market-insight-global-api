@@ -3,42 +3,56 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>How to add MCP to Cursor</title>
-<meta name="description" content="Learn how to add MCP to Cursor with a working mcp.json example, choose project or global setup, and check that Agent can call your server.">
+<title>How to Add an MCP Server to Cursor (Live SEC Alpha Example)</title>
+<meta name="description" content="Add a Streamable HTTP MCP server to Cursor with .cursor/mcp.json, test keyless SEC Form 4 and 8-K alpha tools immediately, and troubleshoot connection issues.">
 <link rel="canonical" href="https://market-insight-global.com/blog/how-to-add-mcp-to-cursor">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="article">
-<meta property="og:title" content="How to add MCP to Cursor">
-<meta property="og:description" content="Learn how to add MCP to Cursor with a working mcp.json example, choose project or global setup, and check that Agent can call your server.">
+<meta property="og:title" content="How to Add an MCP Server to Cursor (Live SEC Alpha Example)">
+<meta property="og:description" content="Working .cursor/mcp.json setup for remote Streamable HTTP MCP servers with keyless SEC Form 4 cluster buys and 8-K red-flag tools.">
 <meta property="og:url" content="https://market-insight-global.com/blog/how-to-add-mcp-to-cursor">
 <meta property="og:image" content="https://market-insight-global.com/static/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/static/content.css?v=2">
+<link rel="stylesheet" href="/static/content.css?v=5">
 </head>
 <body>
 <div class="wrap">
 <header>
 <div class="site-header">
-<a class="logo" href="/">Market Insight Global</a>
+<a class="logo" href="/"><span class="logo-mark" aria-hidden="true"></span>Market Insight Global</a>
 <nav aria-label="Main">
-<a href="/tools/index">Free tools</a>
-<a href="/docs">API docs</a>
+<a href="/#alpha-tape">Alpha Tape</a>
 <a href="/pricing">Pricing</a>
+<a href="/docs">Docs</a>
+<a href="/tools/index">Guides &amp; Tools</a>
+<a class="nav-cta" href="/docs#get-access">Free API Key</a>
 </nav>
 </div>
 </header>
 <main>
 <article>
-<h1>How to add MCP to Cursor</h1>
-<p class="lede">To add an MCP server to Cursor (now the Grok Build desktop app), enter it under <code>mcpServers</code> in <code>mcp.json</code>, then ask Agent to call a tool. The app still uses the <code>.cursor</code> configuration paths. Model Context Protocol (MCP) connects your editor to external tools and data.</p>
+<h1>How to add an MCP server to Cursor</h1>
+<p class="lede">To connect a remote Streamable HTTP MCP server in Cursor, add its URL under <code>mcpServers</code> in <code>.cursor/mcp.json</code> (project scope) or <code>~/.cursor/mcp.json</code> (global scope). With <a href="/">Market Insight Global (MIG)</a>, all 7 read-only SEC catalyst and red-flag tools work keyless out of the box (15 calls per IP per day), so you can verify your setup in 30 seconds without an API key.</p>
 
-<h2>Where to put mcp.json in Cursor</h2>
+<h2>1. Where to put mcp.json in Cursor</h2>
 <ul>
-<li><strong>For one project</strong>, create <code>.cursor/mcp.json</code> in the root of the project you opened in Cursor.</li>
-<li><strong>For all local projects</strong>, create <code>~/.cursor/mcp.json</code> where <code>~</code> is your home directory.</li>
+<li><strong>Project scope:</strong> Create <code>.cursor/mcp.json</code> in the root of your repository so teammates inherit the same tool definition.</li>
+<li><strong>Global scope:</strong> Create <code>~/.cursor/mcp.json</code> in your home directory to make the server available across every workspace.</li>
 </ul>
-<p>For a new file, paste this complete configuration for the <a href="/docs">Market Insight Global (MIG)</a> financial data server. If you already have servers, add only the <code>"mig"</code> entry inside your existing <code>mcpServers</code> object.</p>
-<pre role="region" tabindex="0" aria-label="Cursor mcp.json configuration"><code>{
+
+<h3>Fastest keyless setup (zero API key required to test)</h3>
+<pre role="region" tabindex="0" aria-label="Keyless Cursor mcp.json configuration"><code>{
+  "mcpServers": {
+    "mig": {
+      "url": "https://market-insight-global.com/mcp"
+    }
+  }
+}</code></pre>
+<p>Save the file, open Cursor Settings &gt; MCP, and confirm the <code>mig</code> server displays a green indicator with 9 tools discovered.</p>
+
+<h3>Upgrading to a verified key (500 to 250,000 calls/mo + watchlists)</h3>
+<p>When you need persistent SEC issuer watchlists (<code>mig_watch</code>) or higher monthly call limits, <a href="/docs#get-access">issue a free key by email</a> (500 calls/month, no card) and reference it via an environment variable so secrets stay out of git:</p>
+<pre role="region" tabindex="0" aria-label="Authenticated Cursor mcp.json configuration"><code>{
   "mcpServers": {
     "mig": {
       "url": "https://market-insight-global.com/mcp",
@@ -48,78 +62,66 @@
     }
   }
 }</code></pre>
-<p>Use your existing MIG key if you have one. Otherwise, <a href="/docs#get-access">request a key by email</a>. Confirming a replacement for an existing verified account invalidates its previous key.</p>
-<p>Enter your email address, select <strong>Email a code</strong>, then enter the code and select <strong>Verify and get key</strong>. Save the API key that appears.</p>
-<p>Set <code>MIG_API_KEY</code> in your system environment or in the shell profile you use to launch Cursor. Set its value to the key alone. Leave <code>Bearer</code> and the space after it in the JSON.</p>
-<p>Keep the key out of chat and version control. The <a href="https://docs.grok.com/build/agents-window/mcp">Grok Build MCP guide for the Agents Window</a> explains how the editor substitutes the environment variable in the header when it connects. Each teammate can use the same project file with a separate key.</p>
 
-<aside class="product" aria-label="About Market Insight Global">
+<aside class="product" aria-label="Try Market Insight Global">
 <div>
-<h2>Market Insight Global</h2>
-<p>Get market snapshots, macro series and SEC filing data through REST or MCP with one API key.</p>
-<a class="cta" href="/">See the API</a>
+<h2>Live SEC Catalyst &amp; Red-Flag Alpha Tape</h2>
+<p>Test 10b5-1 stripped Form 4 cluster buys, 8-K Friday after-close dumps, and universal XBRL forensic checks keyless over MCP or in your browser.</p>
+<a class="cta" href="/#alpha-tape">Open Live Alpha Tape</a>
 </div>
-<pre role="region" tabindex="0" aria-label="REST market snapshot request"><code>curl -H "Authorization: Bearer $MIG_API_KEY" \
-"https://market-insight-global.com/v1/markets/snapshot?symbols=SPY"</code></pre>
+<pre role="region" tabindex="0" aria-label="Keyless MCP curl check"><code>curl -s https://market-insight-global.com/mcp \
+  -H "Content-Type: application/json" \
+  -d '{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mig_ticker_verdict","arguments":{"issuer":"NVDA"}}}'</code></pre>
 </aside>
 
-<h2>How to use an MCP server in Cursor</h2>
-<p>Save <code>mcp.json</code> and open the project in Cursor with the key available in its environment. If you set the variable after launching the editor, quit and reopen it from the updated environment.</p>
-<p>In Agent chat, ask for a <a href="/">Market Insight Global</a> snapshot by tool name. Leave the symbols out of the request so you can check what the server actually returned.</p>
-<pre role="region" tabindex="0" aria-label="Prompt for Cursor Agent"><code>Call mig_snapshot on the mig server
-with no arguments. List only the
-symbols it returns. If the call
-fails, show the error.</code></pre>
+<h2>2. Test your first SEC Alpha prompt in Cursor Agent</h2>
+<p>Open Cursor Agent chat and run a concrete verification prompt against the hosted server:</p>
+<pre role="region" tabindex="0" aria-label="Cursor Agent verification prompt"><code>Call mig_alpha_tape with limit 5 and then call mig_ticker_verdict for NVDA.
+Summarize any 8-K red flags, Friday after-close filings, or XBRL working-capital flags with their SEC filing links.</code></pre>
 <ol>
-<li><strong>Check the connection.</strong> If prompted, verify that the server points to the exact HTTPS address in the configuration before approving it.</li>
-<li><strong>Review the tool call.</strong> Look for <code>mig_snapshot</code> with empty arguments (<code>{}</code>). Approve that call when prompted. Decline any request to send files or paste a key into chat.</li>
-<li><strong>Inspect the response in chat.</strong> The <a href="/docs#connect-agent">documented first call</a> requests <code>SPY</code>, <code>QQQ</code> and <code>BTC-EUR</code>. Check each symbol in the tool response. If you see <code>quote_unavailable</code>, the server returned the symbol without a quote.</li>
+<li><strong>Tool discovery:</strong> Cursor lists <code>mig_alpha_tape</code>, <code>mig_ticker_verdict</code>, <code>mig_insider_trades</code>, <code>mig_financials_diff</code>, <code>mig_institutional_diff</code>, <code>mig_company_resolve</code>, <code>mig_macro_revisions</code>, <code>mig_watch</code>, and <code>mig_account_status</code>.</li>
+<li><strong>Compact output:</strong> Unlike raw EDGAR JSON (50,000+ tokens per companyfacts file), MIG returns a pre-scored verdict under 800 tokens with direct <code>sec.gov</code> accession URLs.</li>
+<li><strong>Clear upgrade boundary:</strong> Read-only trial calls include a header and footer counter showing remaining keyless calls for the day.</li>
 </ol>
-<p>A tool listed in chat tells you the editor discovered it. A successful response tells you the server accepted the request. If you need a custom list of symbols, the REST snapshot endpoint takes a <code>symbols</code> parameter.</p>
 
-<h2>How to add multiple MCP servers in Cursor</h2>
-<p>Keep one <code>mcpServers</code> object. For example, if it already contains a server named <code>docs</code>, put a comma after that server's closing brace. Copy from <code>"mig": {</code> through its matching closing brace into the same object. The two names should line up at the same indentation level.</p>
-<p>Choose the <a href="https://modelcontextprotocol.io/docs/2026-07-28/learn/architecture">MCP transport</a> for each server independently.</p>
+<h2>3. Adding multiple MCP servers in one mcp.json</h2>
+<p>Keep a single <code>mcpServers</code> object and separate each server block with a comma. You can mix remote Streamable HTTP servers (like MIG) with local <code>stdio</code> servers inside the same file:</p>
 <ul>
-<li><strong>Streamable HTTP:</strong> For a hosted service like MIG, supply the provider's MCP <code>url</code> and any required <code>headers</code>. Reference a separate environment variable in each server's entry. Never put the secret itself in the shared JSON.</li>
-<li><strong>Standard input and output (stdio):</strong> For a program the editor starts on your machine, set <code>type</code> to <code>stdio</code>. Set <code>command</code> to the name of an executable on your system <code>PATH</code> or its full path. The optional <code>args</code> field takes a JSON array of arguments. Review the command and arguments before allowing the program to run.</li>
+<li><strong>Streamable HTTP:</strong> Supply <code>url</code> and optional <code>headers</code>. Zero local Python or Node.js runtime required.</li>
+<li><strong>Local stdio:</strong> Supply <code>command</code> and <code>args</code> for tools that need direct access to local files or databases.</li>
 </ul>
-<p>To use the same endpoint in Claude Code, follow the <a href="/blog/claude-code-mcp-server">Claude Code MCP setup</a> for its command and configuration file.</p>
+<p>Using Claude Code in the terminal instead? Read our <a href="/blog/claude-code-mcp-server">Claude Code MCP server setup guide</a>.</p>
 
-<h2>Why your MCP server isn't showing up in Cursor</h2>
+<h2>4. Troubleshooting Cursor MCP connections</h2>
 <ul>
-<li><strong>It works in another project.</strong> Check which folder you opened. A project file belongs directly under that folder's <code>.cursor</code> directory. Use the home directory location if you want the server everywhere locally.</li>
-<li><strong>Servers disappeared after an edit.</strong> Check the JSON in your editor. Use double quotes, balance the braces and put commas between entries. Remove any comma after the last entry.</li>
-<li><strong>Authentication fails.</strong> Check that the environment Cursor starts in defines <code>MIG_API_KEY</code> without printing its value. Check the spelling and case in the header. The <code>envFile</code> setting applies only to stdio servers.</li>
-<li><strong>The server appears but the tool is unavailable.</strong> Check that the server is enabled and the URL matches the provider's exact endpoint. MIG uses <code>/mcp</code> as its path. On a managed account, ask your administrator whether the server URL and tool are permitted.</li>
+<li><strong>Server not visible in Settings:</strong> Validate JSON syntax (double quotes, balanced braces, no trailing commas) and confirm <code>.cursor/mcp.json</code> sits in the exact workspace root you opened.</li>
+<li><strong>HTTP 401 Invalid key:</strong> A missing <code>Authorization</code> header runs keyless trial mode, while a malformed or empty <code>Bearer </code> header returns 401. If you use <code>${env:MIG_API_KEY}</code>, export <code>MIG_API_KEY</code> in your shell before launching Cursor.</li>
+<li><strong>Tool requires an API key:</strong> Stateful tools like <code>mig_watch</code> require a verified Bearer key; the 7 read-only tools work keyless.</li>
 </ul>
 
 <section class="faq">
 <h2>FAQ</h2>
-<h3>Do I need a local runtime for a hosted MCP server?</h3>
-<p>No. The provider runs the server, so you can use the MIG configuration without installing Node.js or Python. Your machine needs network access to the endpoint.</p>
-<h3>How do I choose a trustworthy MCP server?</h3>
-<p>Compare the URL or package name with the publisher's own documentation. Review which files and services the tools can access, grant only the permissions you need and keep <a href="https://docs.grok.com/build/agents-window/agent/security">manual approval</a> for sensitive actions.</p>
-<h3>Can I connect Cursor to an internal tool?</h3>
-<p>Yes, if your team exposes it through an MCP server. Ask for the approved connection details and authentication method because a REST URL alone won't tell the editor which MCP tools it can call.</p>
-<p>Before connecting to a sensitive system, review the server's source code. Run sensitive servers locally over <code>stdio</code> and give each API key only the permissions the tool needs.</p>
-<h3>How do I remove one MCP server?</h3>
-<p>Open the file where you added it and delete that server's name and entire value. Remove the comma after the entry or, if it was last, the comma before it. Save the file and check that the other tools are still available.</p>
+<h3>Do I need Node.js or Python to run a Streamable HTTP MCP server in Cursor?</h3>
+<p>No. Cursor connects directly to <code>https://market-insight-global.com/mcp</code> over HTTPS with zero local packages installed.</p>
+<h3>Can I test MIG in Cursor before creating an account?</h3>
+<p>Yes. Omit the <code>headers</code> block to get 15 keyless read-only calls per IP per day across all 7 research tools.</p>
+<h3>What do paid plans cost if my agent runs daily?</h3>
+<p>Free verified keys include 500 calls/month and 2 watched issuers. Paid plans are Starter at €29/mo (~$31, 10,000 calls, 25 watches), Builder at €79/mo (~$85, 50,000 calls, 150 watches), and Pro at €149/mo (~$160, 250,000 calls, unlimited watches). See <a href="/pricing">pricing</a> for details.</p>
 </section>
 
-<aside class="product" aria-label="Get a free API key">
+<aside class="product" aria-label="Explore XBRL forensic checks">
 <div>
-<h2>Connect Cursor to financial data</h2>
-<p>Use a free MIG key to request a market snapshot in chat or fetch the US yield curve from your terminal.</p>
-<a class="cta" href="/">Get a free API key</a>
+<h2>Next: Automate SEC XBRL Forensic Diffs</h2>
+<p>See how MIG flags cash-flow divergence, receivables bloat, and restatements across any US public filer in one call.</p>
+<a class="cta" href="/blog/sec-xbrl-api">Read the SEC XBRL Guide</a>
 </div>
-<pre role="region" tabindex="0" aria-label="REST yield curve request"><code>curl -H "Authorization: Bearer $MIG_API_KEY" \
-"https://market-insight-global.com/v1/analytics/yield-curve?country=US"</code></pre>
+<pre role="region" tabindex="0" aria-label="Universal XBRL diff endpoint"><code>curl -H "Authorization: Bearer $MIG_API_KEY" \
+  "https://market-insight-global.com/v1/alpha/financials-diff/NVDA"</code></pre>
 </aside>
 </article>
 </main>
 <footer>
-<p><a href="/docs">API docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
+<p><a href="/">Home</a> · <a href="/tools/index">Guides &amp; Tools</a> · <a href="/docs">API Docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
 </footer>
 </div>
 </body>

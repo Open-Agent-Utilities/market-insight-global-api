@@ -1,1092 +1,309 @@
 {
   "name": "mig-financial-data",
-  "description": "FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets, saved issuer watches, and GDP vintage revision comparisons.",
+  "version": "2.0.0",
+  "description": "SEC Catalyst and Red-Flag Alpha Tape for AI agents and quant builders: 10b5-1 stripped Form 4 cluster insider buys, 8-K structural red flags (4.01/4.02/5.02 + Friday after-close), universal XBRL forensic diffs, 13F institutional shifts, GLEIF LEI corporate trees, ALFRED macro revisions, and persistent SEC watchlists. Informational data only, not investment advice.",
   "server": {
-    "transport": "streamable-http",
     "base_url": "https://market-insight-global.com",
+    "mcp_endpoint": "https://market-insight-global.com/mcp",
+    "transport": "streamable-http",
+    "protocol_version": "2025-11-25",
     "auth": {
       "type": "bearer",
-      "key_env": "MIG_API_KEY",
+      "header": "Authorization",
+      "prefix": "Bearer ",
       "free_key_signup": "https://market-insight-global.com/docs#get-access"
-    },
-    "url": "https://market-insight-global.com/mcp"
+    }
   },
   "tools": [
     {
-      "name": "mig_snapshot",
-      "description": "Market snapshot for SPY, QQQ and BTC-EUR (no arguments).",
-      "inputSchema": {
-        "type": "object"
-      },
-      "title": "Market Snapshot",
+      "name": "mig_alpha_tape",
+      "title": "Daily SEC Catalyst and Red-Flag Alpha Tape",
+      "description": "Read the live daily SEC Alpha Tape: open-market Form 4 insider cluster buys (10b5-1 plans and Code F/M/A noise stripped, scored 0-100) and 8-K structural red flags (Items 4.01, 4.02, 1.03, 3.01, 5.02 departures, 1.02, 2.05, 2.06 plus Friday after-close flags). Works keyless in trial mode.",
       "annotations": {
-        "title": "Market Snapshot",
         "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
         "openWorldHint": true
       },
-      "outputSchema": {
+      "inputSchema": {
         "type": "object",
         "properties": {
-          "quotes": {
-            "type": "array"
-          }
-        },
-        "required": [
-          "quotes"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_watch_register",
-      "description": "Save up to five SEC issuers in an owned Form 4 and 8-K watch. The first successful check establishes each baseline.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "issuers": {
-            "items": {
-              "maxLength": 16,
-              "minLength": 1,
-              "type": "string"
-            },
-            "maxItems": 5,
-            "minItems": 1,
-            "title": "Issuers",
-            "type": "array",
-            "description": "Array of 1–5 SEC tickers or CIKs, e.g. [\"AAPL\",\"0000789019\"]."
-          }
-        },
-        "required": [
-          "issuers"
-        ],
-        "type": "object"
-      },
-      "title": "Register SEC Watch",
-      "annotations": {
-        "title": "Register SEC Watch",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_watch_check",
-      "description": "Check one owned SEC watch for new Form 4 and 8-K filings and save the events for replay.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "watch_id": {
-            "pattern": "^[a-f0-9]{32}$",
-            "title": "Watch Id",
+          "signal_type": {
             "type": "string",
-            "description": "Caller-owned SEC watch ID. 32 lowercase hexadecimal characters, e.g. 0123456789abcdef0123456789abcdef."
-          }
-        },
-        "required": [
-          "watch_id"
-        ],
-        "type": "object"
-      },
-      "title": "Check SEC Watch",
-      "annotations": {
-        "title": "Check SEC Watch",
-        "readOnlyHint": false,
-        "destructiveHint": false,
-        "idempotentHint": false,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "watch_id": {
-            "type": "string"
-          },
-          "events": {
-            "type": "array"
-          }
-        },
-        "required": [
-          "status",
-          "watch_id",
-          "events"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_watch_replay",
-      "description": "Replay saved, source-linked SEC filing events for one owned watch without reading EDGAR.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "watch_id": {
-            "pattern": "^[a-f0-9]{32}$",
-            "title": "Watch Id",
-            "type": "string",
-            "description": "Caller-owned SEC watch ID. 32 lowercase hexadecimal characters, e.g. 0123456789abcdef0123456789abcdef."
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "pattern": "^[a-f0-9]{32}\\.[0-9]{1,15}$",
-                "type": "string"
-              },
-              {
-                "type": "null"
-              }
+            "enum": [
+              "all",
+              "cluster_buy",
+              "red_flag_8k"
             ],
-            "default": null,
-            "title": "Cursor",
-            "description": "Replay cursor of watch ID, a dot and a numeric position, or null, e.g. 0123456789abcdef0123456789abcdef.0."
+            "default": "all",
+            "description": "Filter by signal type."
           },
-          "limit": {
-            "default": 25,
-            "maximum": 50,
-            "minimum": 1,
-            "title": "Limit",
+          "min_score": {
             "type": "integer",
-            "description": "Integer page size from 1 to 50, e.g. 25."
-          }
-        },
-        "required": [
-          "watch_id"
-        ],
-        "type": "object"
-      },
-      "title": "Replay SEC Watch Events",
-      "annotations": {
-        "title": "Replay SEC Watch Events",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "watch_id": {
-            "type": "string"
-          },
-          "events": {
-            "type": "array"
-          }
-        },
-        "required": [
-          "watch_id",
-          "events"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_watch_delete",
-      "description": "Delete one owned SEC watch and its saved filing events.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "watch_id": {
-            "pattern": "^[a-f0-9]{32}$",
-            "title": "Watch Id",
-            "type": "string",
-            "description": "Caller-owned SEC watch ID. 32 lowercase hexadecimal characters, e.g. 0123456789abcdef0123456789abcdef."
-          }
-        },
-        "required": [
-          "watch_id"
-        ],
-        "type": "object"
-      },
-      "title": "Delete SEC Watch",
-      "annotations": {
-        "title": "Delete SEC Watch",
-        "readOnlyHint": false,
-        "destructiveHint": true,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "watch_id": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "watch_id"
-        ]
-      }
-    },
-    {
-      "name": "mig_fred_vintage",
-      "description": "Read quarterly US GDP as available on a chosen date, with ALFRED vintage and BEA release provenance.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "as_of": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "As Of",
-            "type": "string",
-            "description": "Vintage date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "observation_start": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Observation Start",
-            "type": "string",
-            "description": "First observation date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "observation_end": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Observation End",
-            "type": "string",
-            "description": "Last observation date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "series_id": {
-            "const": "GDP",
-            "default": "GDP",
-            "title": "Series Id",
-            "type": "string",
-            "description": "FRED series ID. Only GDP is supported, e.g. GDP."
-          },
-          "limit": {
-            "default": 24,
-            "maximum": 40,
-            "minimum": 1,
-            "title": "Limit",
-            "type": "integer",
-            "description": "Integer page size from 1 to 40, e.g. 24."
-          },
-          "offset": {
-            "default": 0,
-            "maximum": 40,
             "minimum": 0,
-            "title": "Offset",
-            "type": "integer",
-            "description": "Integer row offset from 0 to 40, e.g. 0."
-          }
-        },
-        "required": [
-          "as_of",
-          "observation_start",
-          "observation_end"
-        ],
-        "type": "object"
-      },
-      "title": "FRED Vintage",
-      "annotations": {
-        "title": "FRED Vintage",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_fred_revision_compare",
-      "description": "Compare two ALFRED GDP vintages and identify revised, new, missing and unchanged quarterly observations.",
-      "inputSchema": {
-        "additionalProperties": false,
-        "properties": {
-          "earlier_as_of": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Earlier As Of",
-            "type": "string",
-            "description": "Earlier FRED vintage date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "later_as_of": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Later As Of",
-            "type": "string",
-            "description": "Later FRED vintage date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "observation_start": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Observation Start",
-            "type": "string",
-            "description": "First observation date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "observation_end": {
-            "maxLength": 10,
-            "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$",
-            "title": "Observation End",
-            "type": "string",
-            "description": "Last observation date. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "series_id": {
-            "const": "GDP",
-            "default": "GDP",
-            "title": "Series Id",
-            "type": "string",
-            "description": "FRED series ID. Only GDP is supported, e.g. GDP."
-          }
-        },
-        "required": [
-          "earlier_as_of",
-          "later_as_of",
-          "observation_start",
-          "observation_end"
-        ],
-        "title": "Request",
-        "type": "object"
-      },
-      "title": "Compare FRED Vintages",
-      "annotations": {
-        "title": "Compare FRED Vintages",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_earnings_compare",
-      "description": "Compare Apple or Microsoft quarterly GAAP revenue and diluted EPS from two original SEC 8-K earnings exhibits.",
-      "inputSchema": {
-        "type": "object",
-        "additionalProperties": false,
-        "required": [
-          "issuer",
-          "previous_accession",
-          "current_accession"
-        ],
-        "properties": {
-          "issuer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
-          },
-          "previous_accession": {
-            "type": "string",
-            "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$",
-            "description": "Earlier 8-K accession number (10-2-6 digits), e.g. 0000320193-25-000073."
-          },
-          "current_accession": {
-            "type": "string",
-            "pattern": "^[0-9]{10}-[0-9]{2}-[0-9]{6}$",
-            "description": "Current 8-K accession number (10-2-6 digits), e.g. 0000320193-25-000079."
-          }
-        }
-      },
-      "title": "Compare SEC Earnings Exhibits",
-      "annotations": {
-        "title": "Compare SEC Earnings Exhibits",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "observed_utc": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status",
-          "observed_utc"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_fact_packet",
-      "description": "Compare up to three SEC facts on one issuer, fiscal window and currency, keeping both filing links.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "issuer",
-          "concepts"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "issuer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
-          },
-          "comparison": {
-            "type": "string",
-            "enum": [
-              "qoq",
-              "yoy"
-            ],
-            "default": "yoy",
-            "description": "Quarter-over-quarter (qoq) or year-over-year (yoy), e.g. yoy."
-          },
-          "period_end": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Fiscal period end date. Omit or send null to choose the latest period. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "unit": {
-            "type": "string",
-            "pattern": "^[A-Z]{3}$",
-            "default": "USD",
-            "description": "Three-letter uppercase currency unit, e.g. USD."
-          },
-          "concepts": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 3,
-            "uniqueItems": true,
-            "items": {
-              "type": "string",
-              "enum": [
-                "NetIncomeLoss",
-                "Revenues",
-                "RevenueFromContractWithCustomerExcludingAssessedTax"
-              ]
-            },
-            "description": "Array of 1–3 distinct tags from NetIncomeLoss, Revenues and RevenueFromContractWithCustomerExcludingAssessedTax, e.g. [\"NetIncomeLoss\",\"Revenues\"]."
-          }
-        }
-      },
-      "title": "SEC Fact Packet",
-      "annotations": {
-        "title": "SEC Fact Packet",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_fred",
-      "description": "FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)",
-      "inputSchema": {
-        "type": "object",
-        "properties": {
-          "series_id": {
-            "type": "string",
-            "default": "GDP",
-            "description": "FRED series ID: GDP, UNRATE, FEDFUNDS or CPIAUCSL, e.g. GDP."
-          }
-        }
-      },
-      "title": "FRED Series",
-      "annotations": {
-        "title": "FRED Series",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "dataset": {
-            "type": "string"
-          },
-          "series_id": {
-            "type": "string"
-          },
-          "observations": {
-            "type": "array"
-          }
-        },
-        "required": [
-          "dataset",
-          "series_id",
-          "observations"
-        ]
-      }
-    },
-    {
-      "name": "mig_insider_transactions",
-      "description": "Look up recent SEC Form 4 insider transactions and amendments for one issuer ticker or CIK.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "issuer"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "issuer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
+            "maximum": 100,
+            "default": 0,
+            "description": "Minimum conviction or severity score (0-100)."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 5,
-            "default": 3,
-            "description": "Integer page size from 1 to 5, e.g. 3."
-          }
-        }
-      },
-      "title": "SEC Insider Transactions",
-      "annotations": {
-        "title": "SEC Insider Transactions",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "issuer": {
-            "type": "object"
+            "maximum": 50,
+            "default": 15,
+            "description": "Maximum signals to return."
           }
         },
-        "required": [
-          "status",
-          "issuer"
-        ]
+        "additionalProperties": false
       }
     },
     {
-      "name": "mig_lei_lookup",
-      "description": "Look up one exact Legal Entity Identifier in GLEIF and return entity and registration evidence.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "lei"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "lei": {
-            "type": "string",
-            "minLength": 20,
-            "maxLength": 20,
-            "description": "20-character alphanumeric Legal Entity Identifier, e.g. HWUPKR0MPOU8FGXBT394."
-          }
-        }
-      },
-      "title": "Look Up LEI",
+      "name": "mig_ticker_verdict",
+      "title": "Single-Call SEC Ticker Alpha and Red-Flag Verdict",
+      "description": "Return a compact (<800 token) SEC catalyst and red-flag verdict for any US public ticker or CIK, combining 90-day Form 4 open-market conviction (10b5-1 stripped), 8-K structural red flags, and XBRL forensic anomalies with SEC accession links. Works keyless in trial mode.",
       "annotations": {
-        "title": "Look Up LEI",
         "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
         "openWorldHint": true
       },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_lei_parents",
-      "description": "Look up current GLEIF Level 2 direct and ultimate accounting-parent relationships or reporting exceptions.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "lei"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "lei": {
-            "type": "string",
-            "minLength": 20,
-            "maxLength": 20,
-            "description": "20-character alphanumeric Legal Entity Identifier, e.g. HWUPKR0MPOU8FGXBT394."
-          }
-        }
-      },
-      "title": "LEI Accounting Parents",
-      "annotations": {
-        "title": "LEI Accounting Parents",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_lei_candidates",
-      "description": "Find up to five unconfirmed GLEIF LEI candidates by legal name and optional exact legal jurisdiction.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "legal_name"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "legal_name": {
-            "type": "string",
-            "minLength": 2,
-            "maxLength": 200,
-            "description": "Legal entity name of 2–200 characters, e.g. Apple Inc."
-          },
-          "jurisdiction": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[A-Za-z]{2}(-[A-Za-z0-9]{1,3})?$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Two-letter country or subdivision code, or null, e.g. US-CA."
-          }
-        }
-      },
-      "title": "Search LEI Candidates",
-      "annotations": {
-        "title": "Search LEI Candidates",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_insider_updates",
-      "description": "List new SEC Form 4 and 4/A filings after a saved accession cursor for one issuer.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "issuer"
-        ],
-        "additionalProperties": false,
         "properties": {
           "issuer": {
             "type": "string",
             "minLength": 1,
             "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
-          },
-          "cursor": {
+            "description": "US stock ticker (e.g. NVDA, AAPL) or SEC CIK."
+          }
+        },
+        "required": [
+          "issuer"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mig_insider_trades",
+      "title": "Form 4 Open-Market Insider Transactions",
+      "description": "Look up recent SEC Form 4 and 4/A insider transactions for any US ticker or CIK with filing accession links. Works keyless in trial mode.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "issuer": {
             "type": "string",
-            "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$",
-            "description": "Cursor returned by the tool: a SEC accession number or observed-empty, e.g. 0000320193-25-000079."
+            "minLength": 1,
+            "maxLength": 16,
+            "description": "US stock ticker or SEC CIK."
           },
           "limit": {
             "type": "integer",
             "minimum": 1,
-            "maximum": 20,
-            "default": 10,
-            "description": "Integer page size from 1 to 20, e.g. 10."
-          }
-        }
-      },
-      "title": "SEC Form 4 Updates",
-      "annotations": {
-        "title": "SEC Form 4 Updates",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "issuer": {
-            "type": "object"
+            "maximum": 10,
+            "default": 5,
+            "description": "Number of recent filings to inspect (1-10)."
           }
         },
         "required": [
-          "status",
           "issuer"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     {
-      "name": "mig_8k_updates",
-      "description": "List new SEC 8-K and 8-K/A filings for one issuer after a saved accession cursor.",
+      "name": "mig_financials_diff",
+      "title": "Universal SEC XBRL Financials and Forensic Flags",
+      "description": "Compare comparable YoY revenue, net income, operating cash flow, accounts receivable, and inventory for any US public ticker or CIK from official SEC XBRL companyfacts, flagging earnings-quality divergence and working-capital bloat (SIC-aware for financials/REITs). Works keyless in trial mode.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
       "inputSchema": {
         "type": "object",
-        "required": [
-          "issuer"
-        ],
-        "additionalProperties": false,
         "properties": {
           "issuer": {
             "type": "string",
             "minLength": 1,
             "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
-          },
-          "cursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Cursor returned by the tool: a SEC accession number or observed-empty, e.g. 0000320193-25-000079."
-          },
-          "limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 25,
-            "default": 10,
-            "description": "Integer page size from 1 to 25, e.g. 10."
-          }
-        }
-      },
-      "title": "SEC Form 8-K Updates",
-      "annotations": {
-        "title": "SEC Form 8-K Updates",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          },
-          "issuer": {
-            "type": "object"
-          }
-        },
-        "required": [
-          "status",
-          "issuer"
-        ]
-      }
-    },
-    {
-      "name": "mig_sec_updates",
-      "description": "Poll SEC Form 4 and 8-K filings for one issuer with independent accession cursors.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "issuer"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "issuer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
-          },
-          "form4_cursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Form 4 Cursor returned by the tool: a SEC accession number or observed-empty, e.g. 0000320193-25-000079."
-          },
-          "form8k_cursor": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^(?:[0-9]{10}-[0-9]{2}-[0-9]{6}|observed-empty)$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "description": "Form 8-K Cursor returned by the tool: a SEC accession number or observed-empty, e.g. 0000320193-25-000079."
-          },
-          "form4_limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 20,
-            "default": 10,
-            "description": "Integer from 1 to 20 for the Form 4 page size, e.g. 10."
-          },
-          "form8k_limit": {
-            "type": "integer",
-            "minimum": 1,
-            "maximum": 25,
-            "default": 10,
-            "description": "Integer from 1 to 25 for the Form 8-K page size, e.g. 10."
-          }
-        }
-      },
-      "title": "SEC Filing Updates",
-      "annotations": {
-        "title": "SEC Filing Updates",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "issuer": {
-            "type": "object"
+            "description": "US stock ticker or SEC CIK."
           }
         },
         "required": [
           "issuer"
-        ]
+        ],
+        "additionalProperties": false
       }
     },
     {
-      "name": "mig_sec_fact_compare",
-      "description": "Compare one directly reported SEC fiscal-quarter fact QoQ or YoY with exact context and both filing links.",
-      "inputSchema": {
-        "type": "object",
-        "required": [
-          "issuer",
-          "concept"
-        ],
-        "additionalProperties": false,
-        "properties": {
-          "issuer": {
-            "type": "string",
-            "minLength": 1,
-            "maxLength": 16,
-            "description": "SEC ticker or 1–10 digit CIK, e.g. AAPL."
-          },
-          "concept": {
-            "type": "string",
-            "enum": [
-              "NetIncomeLoss",
-              "Revenues",
-              "RevenueFromContractWithCustomerExcludingAssessedTax"
-            ],
-            "description": "Supported SEC US-GAAP tag: NetIncomeLoss, Revenues or RevenueFromContractWithCustomerExcludingAssessedTax, e.g. NetIncomeLoss."
-          },
-          "comparison": {
-            "type": "string",
-            "enum": [
-              "qoq",
-              "yoy"
-            ],
-            "default": "yoy",
-            "description": "Quarter-over-quarter (qoq) or year-over-year (yoy), e.g. yoy."
-          },
-          "period_end": {
-            "anyOf": [
-              {
-                "type": "string",
-                "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}$"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "default": null,
-            "description": "Fiscal period end date. Omit or send null to choose the latest period. ISO 8601 calendar date (YYYY-MM-DD), e.g. 2026-10-17."
-          },
-          "unit": {
-            "type": "string",
-            "pattern": "^[A-Z]{3}$",
-            "default": "USD",
-            "description": "Three-letter uppercase currency unit, e.g. USD."
-          }
-        }
-      },
-      "title": "Compare SEC Facts",
+      "name": "mig_institutional_diff",
+      "title": "SEC Form 13F-HR Institutional Holdings Diff",
+      "description": "Compare holdings reported in the two latest original SEC Form 13F-HR periods for an institutional investment manager CIK (new initiations, exits, adds, trims). Works keyless in trial mode.",
       "annotations": {
-        "title": "Compare SEC Facts",
         "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
         "openWorldHint": true
       },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      }
-    },
-    {
-      "name": "mig_13f_compare",
-      "description": "Compare holdings reported in the two latest original SEC Form 13F-HR periods for one manager CIK.",
       "inputSchema": {
         "type": "object",
-        "required": [
-          "cik"
-        ],
-        "additionalProperties": false,
         "properties": {
           "cik": {
             "type": "string",
             "pattern": "^[0-9]{1,10}$",
-            "description": "SEC filer CIK as a string of 1–10 digits, e.g. 1067983."
-          }
-        }
-      },
-      "title": "Compare SEC 13F Holdings",
-      "annotations": {
-        "title": "Compare SEC 13F Holdings",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": true
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "type": "string"
+            "description": "10-digit (or unpadded) institutional manager CIK (e.g. 0001067983 for Berkshire Hathaway)."
           }
         },
         "required": [
-          "status"
-        ]
+          "cik"
+        ],
+        "additionalProperties": false
       }
     },
     {
-      "name": "mig_quota_status",
-      "description": "Read this key's monthly limit, remaining calls, and next UTC reset. Free to call even at zero balance.",
+      "name": "mig_company_resolve",
+      "title": "GLEIF LEI Entity and Corporate Parent Resolver",
+      "description": "Resolve a company legal name to GLEIF LEI candidates, or look up an exact 20-character LEI with entity registration and Level 2 direct/ultimate accounting parent relationships. Works keyless in trial mode.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "lei": {
+            "type": "string",
+            "minLength": 20,
+            "maxLength": 20,
+            "description": "Exact 20-character Legal Entity Identifier (optional if legal_name is given)."
+          },
+          "legal_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 120,
+            "description": "Company legal name to search in GLEIF (optional if lei is given)."
+          },
+          "jurisdiction": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 8,
+            "description": "Optional ISO jurisdiction code (e.g. US-DE, GB, DE) when searching by legal_name."
+          },
+          "include_parents": {
+            "type": "boolean",
+            "default": true,
+            "description": "Include Level 2 direct and ultimate accounting parent links when looking up an exact LEI."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mig_macro_revisions",
+      "title": "FRED Macro Series, Yield Curve, and ALFRED GDP Revisions",
+      "description": "Query FRED macro series (GDP, CPI, UNRATE, FEDFUNDS), US Treasury yield-curve inversion flags, or compare two ALFRED quarterly US GDP vintages to eliminate look-ahead bias in backtests. Works keyless in trial mode.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "mode": {
+            "type": "string",
+            "enum": [
+              "series",
+              "yield_curve",
+              "gdp_revisions"
+            ],
+            "default": "yield_curve",
+            "description": "Query mode: series, yield_curve, or gdp_revisions."
+          },
+          "series_id": {
+            "type": "string",
+            "default": "GDP",
+            "description": "FRED series for mode=series (GDP, CPI, UNRATE, FEDFUNDS)."
+          },
+          "earlier_as_of": {
+            "type": "string",
+            "description": "YYYY-MM-DD earlier vintage date for mode=gdp_revisions."
+          },
+          "later_as_of": {
+            "type": "string",
+            "description": "YYYY-MM-DD later vintage date for mode=gdp_revisions."
+          },
+          "observation_start": {
+            "type": "string",
+            "description": "YYYY-MM-DD observation window start for mode=gdp_revisions."
+          },
+          "observation_end": {
+            "type": "string",
+            "description": "YYYY-MM-DD observation window end for mode=gdp_revisions."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mig_watch",
+      "title": "Persistent SEC Form 4 and 8-K Issuer Watchlist",
+      "description": "Create, poll for new Form 4 and 8-K filings, replay saved events by cursor, or delete a persistent SEC issuer watchlist. Requires a free or paid MIG API key.",
+      "annotations": {
+        "readOnlyHint": false,
+        "openWorldHint": true
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string",
+            "enum": [
+              "register",
+              "check",
+              "replay",
+              "delete"
+            ],
+            "description": "Watchlist action."
+          },
+          "issuers": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Up to 5 tickers/CIKs for action=register."
+          },
+          "watch_id": {
+            "type": "string",
+            "description": "Watch ID for check, replay, or delete."
+          },
+          "cursor": {
+            "type": "integer",
+            "description": "Optional event cursor for action=replay."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 50,
+            "default": 20,
+            "description": "Max events for action=replay."
+          }
+        },
+        "required": [
+          "action"
+        ],
+        "additionalProperties": false
+      }
+    },
+    {
+      "name": "mig_account_status",
+      "title": "MIG API Quota and Plan Status",
+      "description": "Read this API key's current tier, monthly call limit, remaining balance, and UTC reset date. Free to call even at zero balance. Requires an API key.",
+      "annotations": {
+        "readOnlyHint": true,
+        "openWorldHint": false
+      },
       "inputSchema": {
         "type": "object",
         "properties": {},
         "additionalProperties": false
-      },
-      "title": "MIG Quota Status",
-      "annotations": {
-        "title": "MIG Quota Status",
-        "readOnlyHint": true,
-        "destructiveHint": false,
-        "idempotentHint": true,
-        "openWorldHint": false
-      },
-      "outputSchema": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "integer"
-          },
-          "remaining": {
-            "type": "integer"
-          },
-          "resets_at_utc": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "limit",
-          "remaining",
-          "resets_at_utc"
-        ]
       }
     }
   ],
-  "tiers": {
-    "free": {
-      "calls": 500
-    },
-    "builder": {
-      "price_eur": 19,
-      "calls": 50000
-    },
-    "pro": {
-      "price_eur": 79,
-      "calls": 500000
-    }
-  }
+  "tiers": {}
 }

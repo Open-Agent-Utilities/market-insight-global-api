@@ -3,127 +3,122 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Claude Code MCP Server: Add One with claude mcp add</title>
-<meta name="description" content="Add an MCP server to Claude Code with claude mcp add: HTTP transport, Bearer header, .mcp.json config, scopes and how to check it connected.">
+<title>Claude Code MCP Server: Add One with claude mcp add (Keyless Example)</title>
+<meta name="description" content="Add a Streamable HTTP MCP server to Claude Code with one command, test live SEC Form 4 and 8-K red-flag tools keyless, and configure .mcp.json scopes.">
 <link rel="canonical" href="https://market-insight-global.com/blog/claude-code-mcp-server">
 <meta name="robots" content="index,follow">
 <meta property="og:type" content="article">
 <meta property="og:title" content="Claude Code MCP Server: Add One with claude mcp add">
-<meta property="og:description" content="Add an MCP server to Claude Code with claude mcp add: HTTP transport, Bearer header, .mcp.json config, scopes and how to check it connected.">
+<meta property="og:description" content="One-command Streamable HTTP MCP setup in Claude Code with keyless SEC catalyst and XBRL forensic tools.">
 <meta property="og:url" content="https://market-insight-global.com/blog/claude-code-mcp-server">
 <meta property="og:image" content="https://market-insight-global.com/static/og.png">
 <meta name="twitter:card" content="summary_large_image">
-<link rel="stylesheet" href="/static/content.css?v=2">
+<link rel="stylesheet" href="/static/content.css?v=5">
 </head>
 <body>
 <div class="wrap">
 <header>
 <div class="site-header">
-<a class="logo" href="/">Market Insight Global</a>
+<a class="logo" href="/"><span class="logo-mark" aria-hidden="true"></span>Market Insight Global</a>
 <nav aria-label="Main">
-<a href="/docs">API docs</a>
+<a href="/#alpha-tape">Alpha Tape</a>
 <a href="/pricing">Pricing</a>
+<a href="/docs">Docs</a>
+<a href="/tools/index">Guides &amp; Tools</a>
+<a class="nav-cta" href="/docs#get-access">Free API Key</a>
 </nav>
 </div>
 </header>
 <main>
 <article>
-<h1>Claude Code MCP server: how to add one</h1>
-<p class="lede">A Claude Code MCP server is a tool server you register with <code>claude mcp add</code>. Remote servers use the HTTP transport, which Claude Code recommends. The command below connects <a href="/docs">Market Insight Global (MIG)</a> as the worked example, and the same pattern fits any remote server.</p>
+<h1>Claude Code MCP server: how to add one in 10 seconds</h1>
+<p class="lede">Register a remote Streamable HTTP MCP server in Claude Code with <code>claude mcp add --transport http</code>. The worked example below connects <a href="/">Market Insight Global (MIG)</a> keyless right away (15 free read-only calls/day across 7 SEC catalyst and forensic tools), then shows how to add a Bearer key for persistent watchlists and higher quotas.</p>
 
-<h2>Add an MCP server to Claude Code</h2>
-<p>The syntax for a remote server is:</p>
-<pre><code>claude mcp add --transport http &lt;name&gt; &lt;url&gt;</code></pre>
-<p>With the MIG endpoint and a Bearer key, the full command is:</p>
-<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp --header "Authorization: Bearer YOUR_KEY"</code></pre>
+<h2>1. Add a Streamable HTTP MCP server (keyless test)</h2>
+<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp</code></pre>
+<p>That single command connects Claude Code to MIG's 9 SEC alpha and macro tools with zero signup. When you want 500 to 250,000 calls/month and saved SEC Form 4/8-K watchlists, add your Bearer header:</p>
+<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp \
+  --header "Authorization: Bearer YOUR_KEY"</code></pre>
 <ul>
-<li><code>mig</code> is the name you choose. You use it later in <code>claude mcp get</code> and <code>claude mcp remove</code>.</li>
-<li><code>--transport http</code> selects the Streamable HTTP transport.</li>
-<li>The URL is the server's MCP endpoint.</li>
-<li><code>--header</code> sends the key with every request. Replace <code>YOUR_KEY</code> with your own.</li>
+<li><code>--transport http</code> selects Streamable HTTP (recommended by Claude Code over deprecated SSE).</li>
+<li><code>mig</code> is the local server alias used in <code>claude mcp get mig</code> and <code>claude mcp remove mig</code>.</li>
+<li>For local processes, use stdio syntax: <code>claude mcp add &lt;name&gt; -- &lt;command&gt;</code>.</li>
 </ul>
-<p>A local server that runs as a process on your machine is a stdio server: <code>claude mcp add &lt;name&gt; -- &lt;command&gt;</code>. The double dash separates Claude's own options, such as <code>--env</code> and <code>--scope</code>, from the command that starts the server. SSE is deprecated in favour of HTTP, and WebSocket servers are configured only in JSON.</p>
 
 <aside class="product" aria-label="About Market Insight Global">
 <div>
-<h2>Market Insight Global</h2>
-<p>Financial data APIs for developers and AI agents, over REST and an MCP endpoint. Macro series, market snapshots and SEC lookups from one key. The free tier includes 500 calls a month, no card needed.</p>
-<a class="cta" href="/">See the API</a>
+<h2>SEC Catalyst &amp; Red-Flag Alpha Tape</h2>
+<p>10b5-1 stripped Form 4 cluster buys, 8-K auditor exits and restatements, Friday 4pm dump flags, and universal XBRL forensic diffs over one hosted MCP endpoint.</p>
+<a class="cta" href="/#alpha-tape">Inspect Live Alpha Tape</a>
 </div>
-<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp \
---header "Authorization: Bearer YOUR_KEY"</code></pre>
+<pre><code>claude mcp add --transport http mig \
+  https://market-insight-global.com/mcp</code></pre>
 </aside>
 
-<h2>Claude Code MCP config: .mcp.json and scopes</h2>
-<p>The same server as a JSON entry looks like this:</p>
+<h2>2. Project-scoped .mcp.json for teams</h2>
+<p>Commit a project <code>.mcp.json</code> at your repository root (or run <code>claude mcp add --scope project ...</code>) using an environment variable placeholder so every engineer keeps their own key out of git:</p>
 <pre><code>{
   "mcpServers": {
     "mig": {
       "type": "http",
       "url": "https://market-insight-global.com/mcp",
       "headers": {
-        "Authorization": "Bearer ${MIG_KEY}"
+        "Authorization": "Bearer ${MIG_API_KEY}"
       }
     }
   }
 }</code></pre>
 <ul>
-<li><strong>The type field is required.</strong> A <code>url</code> entry without <code>type</code> is read as a stdio server, so Claude Code skips it and reports a config error. <code>streamable-http</code> is accepted as an alias for <code>http</code>.</li>
-<li><strong>Add a JSON entry from the command line.</strong> <code>claude mcp add-json</code> takes the object inside <code>mcpServers</code>, not the wrapper.</li>
-<li><strong>Scope decides where it is stored.</strong> <code>claude mcp add</code> writes to local scope. Add <code>--scope project</code> to write <code>.mcp.json</code> at the project root, or <code>--scope user</code> to make the server available in all your projects.</li>
-<li><strong>Share it by committing.</strong> A project-scoped <code>.mcp.json</code> is shared with your team through version control. Keep a real key out of that file and out of git. Claude Code replaces <code>${MIG_KEY}</code> with that environment variable, so each person sets their own: <code>export MIG_KEY=YOUR_KEY</code>.</li>
+<li><strong>Keep <code>"type": "http"</code>:</strong> Without <code>type</code>, Claude Code treats the entry as stdio and fails to parse <code>url</code>.</li>
+<li><strong>Scopes:</strong> Default is local (current project, private). Use <code>--scope project</code> for shared <code>.mcp.json</code>, or <code>--scope user</code> for all local workspaces.</li>
 </ul>
 
-<h2>Check that the server connected</h2>
+<h2>3. Verify the connection and call a live alpha tool</h2>
 <pre><code>claude mcp list
-claude mcp get mig
-claude mcp remove mig</code></pre>
-<p><code>claude mcp list</code> shows a status next to each server: Connected, Needs authentication or Failed to connect. <code>claude mcp get mig</code> shows the details for one server. Inside a session, <code>/mcp</code> shows the same status.</p>
-<p>A server from a project <code>.mcp.json</code> shows Pending approval until you run <code>claude</code> interactively and approve it.</p>
-<p>Once MIG is connected, Claude Code can call its tools: FRED macro series, market snapshots, the US yield curve, news sentiment, GDP vintages, SEC Form 4 and 8-K updates, 13F comparison and GLEIF LEI lookups. For a worked SEC example, see <a href="/blog/sec-xbrl-api">comparing quarterly revenue and net income</a>.</p>
+claude mcp get mig</code></pre>
+<p>Inside an interactive Claude Code session, run <code>/mcp</code> to verify status, then ask Claude:</p>
+<pre><code>Use mig_alpha_tape to show today's highest-scoring 8-K red flags and open-market insider buys, then run mig_ticker_verdict on AAPL.</code></pre>
+<p>Available v2.0 tools: <code>mig_alpha_tape</code>, <code>mig_ticker_verdict</code>, <code>mig_insider_trades</code>, <code>mig_financials_diff</code>, <code>mig_institutional_diff</code>, <code>mig_company_resolve</code>, <code>mig_macro_revisions</code> (all keyless in trial mode), plus <code>mig_watch</code> and <code>mig_account_status</code> (key required). For a deep dive on XBRL pitfalls, see <a href="/blog/sec-xbrl-api">SEC XBRL API forensic diffs</a>.</p>
 
-<h2>Other MCP clients</h2>
-<p>MIG publishes a config for each of these clients on the <a href="/">homepage</a>.</p>
+<h2>4. Other MCP clients</h2>
 <div class="table-scroll">
 <table>
-<thead><tr><th>Client</th><th>Where it goes</th><th>Shape</th></tr></thead>
+<thead><tr><th>Client</th><th>Config Location</th><th>Transport Shape</th></tr></thead>
 <tbody>
-<tr><td>Claude Code</td><td><code>claude mcp add</code> or <code>.mcp.json</code></td><td><code>type</code> http, <code>url</code>, <code>headers</code></td></tr>
-<tr><td>Cursor</td><td><code>mcp.json</code></td><td><code>url</code> and <code>headers</code> under <code>mcpServers</code></td></tr>
-<tr><td>Claude Desktop</td><td><code>claude_desktop_config.json</code></td><td><code>npx -y mcp-remote</code> with the URL and an <code>AUTH_HEADER</code> environment variable</td></tr>
+<tr><td>Claude Code</td><td><code>claude mcp add</code> or <code>.mcp.json</code></td><td><code>type: "http"</code>, <code>url</code>, optional <code>headers</code></td></tr>
+<tr><td>Cursor</td><td><code>.cursor/mcp.json</code> (<a href="/blog/how-to-add-mcp-to-cursor">guide</a>)</td><td><code>url</code> and optional <code>headers</code> under <code>mcpServers</code></td></tr>
+<tr><td>Claude Desktop</td><td><code>claude_desktop_config.json</code></td><td><code>npx -y mcp-remote https://market-insight-global.com/mcp</code></td></tr>
 </tbody>
 </table>
 </div>
-<p>Setup instructions written for another client convert directly. Add <code>"type": "http"</code> to any entry that has a <code>url</code>, then pass the object inside <code>mcpServers</code> to <code>claude mcp add-json</code>.</p>
 
-<h2>Get an API key</h2>
-<p>A free key needs only an email address, no card, and includes 500 calls per month. Paid plans are Starter at 9 EUR for 10,000 calls, Builder at 19 EUR for 50,000 and Pro at 49 EUR for 250,000, all per month. Details are on the <a href="/pricing">pricing page</a>.</p>
+<h2>5. Quotas and pricing</h2>
+<p>Keyless trial gives 15 read-only MCP calls/IP/day. A free verified key needs only an email address (no card) for 500 calls/month and 2 issuer watchlists. Paid monthly plans are Starter at €29/mo (~$31, 10,000 calls, 25 watches), Builder at €79/mo (~$85, 50,000 calls, 150 watches), and Pro at €149/mo (~$160, 250,000 calls, unlimited watches). See <a href="/pricing">pricing</a> for full details.</p>
 
 <section class="faq">
 <h2>FAQ</h2>
-<h3>What is Streamable HTTP?</h3>
-<p>It is the MCP specification's HTTP transport. The server exposes a single endpoint that accepts POST and GET, and it can optionally stream several messages with Server-Sent Events. Claude Code's <code>http</code> transport connects to it.</p>
-<h3>What happens with a missing or wrong Bearer key?</h3>
-<p>The server will not connect. In <code>claude mcp list</code> it appears as Needs authentication or Failed to connect instead of Connected. Check the header value, then remove and add the server again.</p>
-<h3>Should I use project or user scope?</h3>
-<p>Use project scope when the whole team needs the server, since the entry lives in <code>.mcp.json</code> and is committed with the code. Use user scope for a server only you need, across every project. Local scope, the default, keeps it private to the current project.</p>
-<h3>Should I pick stdio or HTTP?</h3>
-<p>Pick HTTP for a hosted service such as MIG, because there is nothing to install. Pick stdio when the tool must run on your machine with direct access to files or local scripts.</p>
+<h3>What happens if I omit the Authorization header?</h3>
+<p>MIG connects cleanly and serves all 7 read-only alpha tools in keyless trial mode (15 calls/IP/day). Only persistent watchlists (<code>mig_watch</code>) and <code>mig_account_status</code> require a Bearer key.</p>
+<h3>What happens with an invalid Bearer key?</h3>
+<p>If an <code>Authorization</code> header is present with an invalid or expired token, MIG rejects tool calls with HTTP 401 so broken credentials fail loudly instead of silently falling back to trial limits.</p>
+<h3>Should I choose HTTP or stdio?</h3>
+<p>Use Streamable HTTP for hosted data APIs like MIG so there is zero local runtime or SEC User-Agent management. Use stdio only when the tool must touch local files or private databases.</p>
 </section>
 
-<aside class="product" aria-label="Get a free API key">
+<aside class="product" aria-label="Get a free MIG API key">
 <div>
-<h2>Connect Claude Code to financial data</h2>
-<p>Get a free MIG key, no card needed, and run one command to add it.</p>
-<a class="cta" href="/">Get a free API key</a>
+<h2>Ready for persistent SEC watchlists?</h2>
+<p>Get a free verified MIG key (500 calls/month, no card) and poll Form 4 and 8-K deltas from Claude Code.</p>
+<a class="cta" href="/docs#get-access">Get Free API Key</a>
 </div>
-<pre><code>claude mcp add --transport http mig https://market-insight-global.com/mcp \
---header "Authorization: Bearer YOUR_KEY"</code></pre>
+<pre><code>claude mcp add --transport http mig \
+  https://market-insight-global.com/mcp \
+  --header "Authorization: Bearer YOUR_KEY"</code></pre>
 </aside>
 </article>
 </main>
 <footer>
-<p><a href="/docs">API docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
+<p><a href="/">Home</a> · <a href="/tools/index">Guides &amp; Tools</a> · <a href="/docs">API Docs</a> · <a href="/pricing">Pricing</a> · <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
 </footer>
 </div>
 </body>

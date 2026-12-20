@@ -16,7 +16,7 @@ from stripe_checkout import NO_STORE, SESSION_ID
 ORIGIN = "https://market-insight-global.com"
 PRICING_URL = ORIGIN + "/pricing"
 SUPPORT_EMAIL = "support@market-insight-global.com"
-CHECKOUT_AMOUNTS = {tier: euros * 100 for tier, euros in paid_catalog.PRICE_EUROS.items()}
+CHECKOUT_AMOUNTS = {tier: euros * 100 for tier, euros in paid_catalog.PRODUCT_PRICE_EUROS["mig"].items()}
 LEGACY_CHECKOUT_AMOUNTS = {"builder": 1900, "pro": 7900}
 LEGACY_QUOTA_PRICE_IDS = {"builder": "price_1Uj55xE5aGz2GAmupZGFfCub", "pro": "price_1Uj56RE5aGz2GAmuOuMo6Ll5"}
 PUBLIC_PLANS = {"free": TIERS["free"], **{tier: TIERS[paid_catalog.stored_tier("mig", tier)]

@@ -1,6 +1,10 @@
 <!DOCTYPE html>
 <html lang="en">
 <head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Market Insight Global | SEC Catalyst and Red-Flag Alpha Tape API &amp; MCP</title>
+<meta name="description" content="Live SEC Form 4 cluster insider buys (10b5-1 stripped), 8-K structural red flags, Friday after-close alerts, and universal XBRL forensic diffs over REST and keyless Streamable HTTP MCP.">
 <link rel="canonical" href="https://market-insight-global.com/">
 <meta property="og:image" content="https://market-insight-global.com/static/og.png">
 <meta property="og:image:width" content="1200">
@@ -8,137 +12,357 @@
 <meta property="og:site_name" content="Market Insight Global">
 <meta property="og:type" content="website">
 <meta property="og:url" content="https://market-insight-global.com/">
-<meta property="og:title" content="Market Insight Global">
-<meta property="og:description" content="SEC filings and economic data via REST and MCP.">
+<meta property="og:title" content="Market Insight Global | SEC Catalyst and Red-Flag Alpha Tape">
+<meta property="og:description" content="Noise-stripped SEC Form 4 cluster buys, 8-K red flags, Friday after-close filings, and universal XBRL forensic checks via REST and keyless MCP.">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="twitter:title" content="Market Insight Global">
-<meta name="twitter:description" content="SEC filings and economic data via REST and MCP.">
+<meta name="twitter:title" content="Market Insight Global | SEC Catalyst and Red-Flag Alpha Tape">
+<meta name="twitter:description" content="Noise-stripped SEC Form 4 cluster buys, 8-K red flags, and XBRL forensic diffs via REST and keyless MCP.">
 <meta name="twitter:image" content="https://market-insight-global.com/static/og.png">
 <link rel="icon" type="image/png" sizes="64x64" href="/favicon.ico">
 <link rel="icon" type="image/svg+xml" href="/logo.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
-<meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Market Insight Global — Data API</title>
-<meta name="description" content="Macro & market data API with free tier">
 <style>
 {% include "site-styles.html" %}
-pre{background:#0f172a;color:#e2e8f0;padding:14px;border-radius:8px;overflow-x:auto;font-size:13px;margin:12px 0}
-table{width:100%;border-collapse:collapse;font-size:14px;margin:12px 0}
-th,td{padding:8px;border-bottom:1px solid var(--line);text-align:left}
-h2{margin:40px 0 12px;font-size:24px;letter-spacing:-.02em}
-code{background:#eef2f7;padding:2px 5px;border-radius:4px;font-size:.9em}
-.badge{display:inline-block;background:#e0f2fe;color:#0369a1;font-size:12px;padding:2px 8px;border-radius:99px;margin-left:8px;vertical-align:middle}
-
-.mcp-setup{max-width:100%;margin:1.75rem 0}
-.mcp-setup h2{margin:0 0 .45rem}
-.mcp-setup details{margin:.5rem 0}
-.mcp-setup details p{margin:.4rem 0}
-.mcp-setup summary{cursor:pointer;font-weight:600;min-height:28px}
-.mcp-setup pre,.mcp-call pre{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.mcp-setup pre code,.mcp-call pre code{padding:0;background:transparent;color:inherit}
-.mcp-url{overflow-wrap:anywhere}
-.mcp-compatible{margin-top:.65rem}
+.hero-kicker{display:inline-flex;align-items:center;gap:8px;font-size:12px;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--accent-dark);background:#eff6ff;border:1px solid #bfdbfe;padding:4px 10px;border-radius:99px;margin-top:8px}
+.hero-actions{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin:20px 0 8px}
+.live-dot{width:8px;height:8px;border-radius:50%;background:var(--green);display:inline-block}
+.terminal{background:var(--card);border:1px solid #cbd5e1;border-radius:14px;padding:20px;margin:22px 0 30px;box-shadow:0 8px 28px rgba(15,23,42,.05)}
+.term-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;padding-bottom:14px;border-bottom:1px solid var(--line)}
+.term-title{font-size:17px;font-weight:700;display:flex;align-items:center;gap:8px}
+.tabs{display:flex;flex-wrap:wrap;gap:6px}
+.tab-btn{background:#f1f5f9;color:#334155;border:1px solid transparent;border-radius:8px;padding:6px 12px;font-size:13px;font-weight:600;cursor:pointer}
+.tab-btn[aria-selected="true"]{background:var(--ink);color:#fff}
+.cohort-bar{display:flex;flex-wrap:wrap;gap:14px;padding:10px 0 4px;font-size:13px;color:var(--muted)}
+.cohort-bar strong{color:var(--ink);font-variant-numeric:tabular-nums}
+.tape-list{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.tape-row{display:grid;grid-template-columns:86px 1fr auto;gap:12px;align-items:center;padding:11px 12px;border:1px solid var(--line);border-radius:10px;background:#fcfdff}
+.tape-row:hover{border-color:#cbd5e1}
+.tk-col{font-weight:700;font-size:15px;font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+.tk-btn{background:none;border:0;color:var(--accent);font:inherit;cursor:pointer;padding:0;text-align:left}
+.tk-btn:hover{text-decoration:underline}
+.tape-meta{font-size:12px;color:var(--muted);margin-top:2px;display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.tape-right{text-align:right;display:flex;flex-direction:column;align-items:flex-end;gap:4px}
+.score-box{font-size:12px;font-weight:700;font-variant-numeric:tabular-nums;padding:2px 8px;border-radius:6px;background:#f1f5f9;color:var(--ink)}
+.verdict-box{margin-top:20px;padding-top:18px;border-top:1px solid var(--line)}
+.verdict-form{display:flex;flex-wrap:wrap;gap:10px;align-items:center;margin:10px 0 12px}
+.verdict-input{flex:1 1 200px;max-width:260px;height:42px;padding:8px 12px;border:1px solid #94a3b8;border-radius:8px;font:600 15px ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;text-transform:uppercase;color:var(--ink);background:var(--card)}
+.quick-tickers{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:12px;color:var(--muted)}
+.q-tk{background:#f1f5f9;border:1px solid var(--line);border-radius:6px;padding:4px 9px;font:600 12px ui-monospace,monospace;color:var(--ink);cursor:pointer}
+.q-tk:hover{border-color:var(--accent);color:var(--accent)}
+.verdict-card{background:#f8fafc;border:1px solid var(--line);border-radius:10px;padding:16px;margin-top:10px}
+.v-top{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;margin-bottom:10px}
+.v-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:10px;margin-top:10px}
+.v-stat{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px}
+.v-stat-lbl{font-size:11px;text-transform:uppercase;letter-spacing:.05em;color:var(--muted);font-weight:600}
+.v-stat-val{font-size:16px;font-weight:700;margin-top:2px;font-variant-numeric:tabular-nums}
+.v-flags{margin:12px 0 0;padding-left:18px;font-size:13px;color:#334155}
+.v-flags li{margin:4px 0}
+.mcp-box{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:20px;margin:18px 0}
+.mcp-tabs{display:flex;flex-wrap:wrap;gap:6px;margin:12px 0 8px}
+.copy-row{display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-top:8px}
+@media(max-width:640px){
+  .tape-row{grid-template-columns:1fr;gap:6px}
+  .tape-right{flex-direction:row;align-items:center;justify-content:space-between;width:100%}
+  .terminal{padding:14px}
+}
 </style>
 </head>
 <body>
-<header><div class="wrap site-header">
-<div class="logo">Market&nbsp;Insight&nbsp;Global</div>
-<nav aria-label="Main navigation"><a href="/pricing">Pricing</a><a href="/docs">Docs</a><a href="/tools/index">Guides</a><a href="mailto:support@market-insight-global.com">Contact</a>
-</nav>
-</div></header>
+<header>
+  <div class="site-header">
+    <a class="logo" href="/"><span class="logo-mark" aria-hidden="true"></span>Market Insight Global</a>
+    <nav aria-label="Main navigation">
+      <a href="#alpha-tape">Alpha Tape</a>
+      <a href="#mcp-connect">MCP Setup</a>
+      <a href="/pricing">Pricing</a>
+      <a href="/docs">Docs</a>
+      <a href="/tools/index">Guides &amp; Tools</a>
+      <a class="nav-cta" href="/docs#get-access">Free API Key</a>
+    </nav>
+  </div>
+</header>
 
 <main class="wrap">
-<h1>Financial data APIs, priced for builders.</h1>
-<p class="sub">Macro series, market snapshots, yield-curve analytics and news sentiment —
-served over a clean JSON API. Free tier includes {{ "{:,}".format(plans.free.monthly_quota) }} calls/month, no credit card required.</p>
-<p><a class="cta" href="/docs#get-access">Get a free API key</a>&nbsp;&nbsp;<span class="badge">no card needed</span></p>
-<p class="mcp-compatible">Works with Claude, Cursor and other MCP clients.</p>
+  <span class="hero-kicker"><span class="live-dot" aria-hidden="true"></span> Live SEC EDGAR Streamable HTTP MCP v2.0</span>
+  <h1>SEC Catalyst &amp; Red-Flag Alpha Tape for AI Agents and Quant Builders.</h1>
+  <p class="sub">Stop burning 50,000 tokens parsing raw EDGAR XML. One keyless MCP call returns 10b5-1 stripped Form 4 cluster insider buys, 8-K structural red flags (auditor exits, restatements, Friday 4pm dumps), and universal XBRL forensic diffs with SEC accession receipts.</p>
+  <div class="hero-actions">
+    <a class="cta" href="#mcp-connect">Connect MCP Keyless (15/day free)</a>
+    <a class="cta secondary" href="/docs#get-access">Get Free Verified Key (500/mo)</a>
+    <span class="pill pill-blue">No card needed</span>
+  </div>
 
-<section class="mcp-setup" aria-labelledby="connect-agent">
-  <h2 id="connect-agent">Connect your agent</h2>
-  <p>MCP URL <code class="mcp-url">https://market-insight-global.com/mcp</code></p>
-  <p>Replace <code>YOUR_KEY</code> with your free API key.</p>
-  <details>
-    <summary>Claude Code</summary>
-    <p>Run this command in your terminal.</p>
-    <pre tabindex="0"><code>claude mcp add --transport http mig https://market-insight-global.com/mcp --header &quot;Authorization: Bearer YOUR_KEY&quot;</code></pre>
-  </details>
-  <details>
-    <summary>Cursor</summary>
-    <p>Add this server to your Cursor <code>mcp.json</code>.</p>
-    <pre tabindex="0"><code>{
-  &quot;mcpServers&quot;: {
-    &quot;mig&quot;: {
-      &quot;url&quot;: &quot;https://market-insight-global.com/mcp&quot;,
-      &quot;headers&quot;: {
-        &quot;Authorization&quot;: &quot;Bearer YOUR_KEY&quot;
-      }
-    }
-  }
-}</code></pre>
-  </details>
-  <details>
-    <summary>Claude Desktop</summary>
-    <p>With Node.js installed, add this server to <code>claude_desktop_config.json</code> and restart Claude Desktop.</p>
-    <pre tabindex="0"><code>{
-  &quot;mcpServers&quot;: {
-    &quot;mig&quot;: {
-      &quot;command&quot;: &quot;npx&quot;,
-      &quot;args&quot;: [
-        &quot;-y&quot;,
-        &quot;mcp-remote&quot;,
-        &quot;https://market-insight-global.com/mcp&quot;,
-        &quot;--header&quot;,
-        &quot;Authorization:${AUTH_HEADER}&quot;
-      ],
-      &quot;env&quot;: {
-        &quot;AUTH_HEADER&quot;: &quot;Bearer YOUR_KEY&quot;
-      }
-    }
-  }
-}</code></pre>
-  </details>
-  
-</section>
+  <section id="alpha-tape" class="terminal" aria-labelledby="tape-heading">
+    <div class="term-head">
+      <div class="term-title" id="tape-heading"><span class="live-dot" aria-hidden="true"></span> Live SEC Alpha Tape</div>
+      <div class="tabs" role="tablist" aria-label="Filter alpha signals">
+        <button class="tab-btn" type="button" role="tab" aria-selected="true" data-filter="all">All Signals</button>
+        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-filter="cluster_buy">Insider Buys (No 10b5-1)</button>
+        <button class="tab-btn" type="button" role="tab" aria-selected="false" data-filter="red_flag_8k">8-K Red Flags</button>
+      </div>
+    </div>
+    <div id="cohort-bar" class="cohort-bar">Loading live EDGAR signals...</div>
+    <div id="tape-list" class="tape-list" aria-live="polite"></div>
 
+    <div class="verdict-box">
+      <h3 style="margin:0 0 4px">Instant Ticker Alpha &amp; Red-Flag Verdict</h3>
+      <p style="font-size:14px;color:var(--muted)">Inspect any US public company: 90-day Form 4 open-market conviction, 8-K red flags, and YoY XBRL earnings-quality checks.</p>
+      <form id="verdict-form" class="verdict-form" autocomplete="off">
+        <input id="ticker-input" class="verdict-input" type="text" value="NVDA" maxlength="12" placeholder="NVDA" aria-label="US stock ticker or CIK">
+        <button id="verdict-btn" class="cta" type="submit" style="height:42px;padding:0 18px">Run Verdict</button>
+        <button id="toggle-json" class="cta secondary" type="button" style="height:42px;padding:0 14px">Toggle Raw JSON</button>
+        <div class="quick-tickers">
+          <span>Try:</span>
+          <button type="button" class="q-tk" data-tk="NVDA">NVDA</button>
+          <button type="button" class="q-tk" data-tk="AAPL">AAPL</button>
+          <button type="button" class="q-tk" data-tk="COST">COST</button>
+          <button type="button" class="q-tk" data-tk="TSLA">TSLA</button>
+        </div>
+      </form>
+      <div id="verdict-out" class="verdict-card" aria-live="polite">Loading live verdict for NVDA...</div>
+      <pre id="verdict-json" hidden><code></code></pre>
+      <p class="disclaimer">Informational SEC data and computed signals only, not investment advice. All figures link directly to official SEC EDGAR filings.</p>
+    </div>
+  </section>
 
-<h2>Endpoints</h2>
-<table>
-<tr><th>Endpoint</th><th>Returns</th></tr>
-<tr><td><code>GET /v1/macro/series?dataset=CPI</code></td><td>CPI, Fed Funds Rate, GDP, unemployment — FRED-sourced histories</td></tr>
-<tr><td><code>GET /v1/markets/snapshot?symbols=SPY</code></td><td>Normalized quotes + daily change for equities, ETFs, crypto pairs</td></tr>
-<tr><td><code>GET /v1/analytics/yield-curve?country=US</code></td><td>Tenor curve with flat/inverted flags</td></tr>
-<tr><td><code>GET /v1/news/sentiment?hours=24</code></td><td>Finance headlines scored for tone, with aggregate gauge</td></tr>
-</table>
+  <section id="mcp-connect" class="mcp-box" aria-labelledby="connect-agent">
+    <h2 id="connect-agent" style="margin:0 0 6px">Zero-Config MCP Setup (Works Immediately Without a Key)</h2>
+    <p style="font-size:15px;color:var(--muted)">Endpoint: <code>https://market-insight-global.com/mcp</code> (Streamable HTTP, MCP <code>2025-11-25</code>). All 7 read-only alpha tools work keyless for <strong>15 calls/IP/day</strong>. Add a free Bearer key for 500 calls/mo and persistent SEC watchlists.</p>
+    <div class="mcp-tabs" role="tablist" aria-label="MCP client config">
+      <button class="tab-btn mcp-tab" type="button" role="tab" aria-selected="true" data-client="claude-code">Claude Code</button>
+      <button class="tab-btn mcp-tab" type="button" role="tab" aria-selected="false" data-client="cursor">Cursor</button>
+      <button class="tab-btn mcp-tab" type="button" role="tab" aria-selected="false" data-client="claude-desktop">Claude Desktop</button>
+      <button class="tab-btn mcp-tab" type="button" role="tab" aria-selected="false" data-client="curl">cURL (Keyless)</button>
+    </div>
+    <pre id="mcp-snippet" tabindex="0"><code>claude mcp add --transport http mig https://market-insight-global.com/mcp</code></pre>
+    <div class="copy-row">
+      <span id="mcp-note" style="font-size:13px;color:var(--muted)">Optional: append <code>--header "Authorization: Bearer YOUR_KEY"</code> for saved watches and higher limits.</span>
+      <button id="copy-mcp" class="cta secondary" type="button" style="padding:7px 14px;font-size:13px">Copy snippet</button>
+    </div>
+  </section>
 
-<pre>
-curl -H "Authorization: Bearer mig_YOUR_KEY" \
-  "https://market-insight-global.com/v1/analytics/yield-curve?country=US"
-</pre>
+  <h2>9 Purpose-Built MCP Tools (Zero Bloat)</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>MCP Tool</th><th>Access</th><th>What It Computes</th></tr></thead>
+      <tbody>
+        <tr><td><code>mig_alpha_tape</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>Live daily Form 4 open-market buys (10b5-1 stripped, 0-100 score) and 8-K red flags (4.01/4.02/5.02 + Friday 4pm).</td></tr>
+        <tr><td><code>mig_ticker_verdict</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>Sub-800-token SEC catalyst and red-flag verdict for any US ticker or CIK with filing accession links.</td></tr>
+        <tr><td><code>mig_insider_trades</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>Recent SEC Form 4 and 4/A filings parsed into structured insider trades.</td></tr>
+        <tr><td><code>mig_financials_diff</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>Universal YoY XBRL financials plus cash-flow, receivables, and inventory forensic flags (SIC-aware).</td></tr>
+        <tr><td><code>mig_institutional_diff</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>Quarter-over-quarter SEC Form 13F-HR holdings diff for any institutional manager CIK.</td></tr>
+        <tr><td><code>mig_company_resolve</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>GLEIF LEI search, entity record, and Level 2 direct/ultimate accounting parent links.</td></tr>
+        <tr><td><code>mig_macro_revisions</code></td><td><span class="pill pill-green">Keyless Trial</span></td><td>FRED series, US Treasury yield curve inversion flags, and ALFRED GDP vintage revision diffs.</td></tr>
+        <tr><td><code>mig_watch</code></td><td><span class="pill pill-blue">Free/Paid Key</span></td><td>Register, poll, and cursor-replay persistent Form 4 and 8-K issuer watchlists.</td></tr>
+        <tr><td><code>mig_account_status</code></td><td><span class="pill pill-blue">Free/Paid Key</span></td><td>Read current plan, monthly usage, remaining calls, and UTC reset date (zero quota cost).</td></tr>
+      </tbody>
+    </table>
+  </div>
 
-<h2 id="pricing">Pricing</h2>
-{% set plan_heading = "h3" %}
-{% include "pricing-cards.html" %}
-<p>Need more capacity? <a href="mailto:support@market-insight-global.com?subject=MIG%20Institutional">Contact us about institutional plans</a>.</p>
+  <h2 id="pricing">Pricing Built for Builders and Quant Agents</h2>
+  <p class="sub" style="font-size:15px">Monthly subscriptions via Stripe. Cancel anytime. Free keyless MCP trial works right now.</p>
+  {% set plan_heading = "h3" %}
+  {% include "pricing-cards.html" %}
+  <p style="font-size:14px;color:var(--muted)">Need institutional volume or custom redistribution terms? <a href="mailto:support@market-insight-global.com?subject=MIG%20Institutional" style="color:var(--accent)">Contact institutional sales</a>.</p>
 
-<h2>Why teams pick us</h2>
-<table>
-<tr><th></th><th>MIG</th><th>Bloomberg-class terminals</th><th>Enterprise data vendors</th></tr>
-<tr><td>Time to first call</td><td>under 2 minutes</td><td>weeks of onboarding</td><td>scheduled demos, sales calls</td></tr>
-<tr><td>Entry price</td><td>free</td><td>$2,000+/mo</td><td>$500+/mo</td></tr>
-<tr><td>Audit-friendly JSON envelopes</td><td>yes</td><td>vendor-specific</td><td>XML-heavy</td></tr>
-</table>
+  <h2>How MIG Compares</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Capability</th><th>MIG</th><th>InsiderSentiment</th><th>Unusual Whales</th><th>Raw SEC EDGAR</th></tr></thead>
+      <tbody>
+        <tr><td>Entry price (API/MCP)</td><td><strong>Free trial / €29/mo (~$31)</strong></td><td>$250/mo (billed annually)</td><td>$42 to $75/mo personal; $750/mo commercial API</td><td>$0 (DIY maintenance)</td></tr>
+        <tr><td>Native Streamable HTTP MCP</td><td><strong>Yes (9 tools, keyless trial)</strong></td><td>No</td><td>No</td><td>No (raw JSON/XML)</td></tr>
+        <tr><td>10b5-1 stripped cluster buys + 8&#8209;K Fri&#8209;4pm flags</td><td><strong>Yes, pre-scored 0 to 100</strong></td><td>Form 4 only</td><td>Options + insider dashboards</td><td>Manual XML parsing</td></tr>
+        <tr><td>Universal XBRL forensic anomalies + LEI trees</td><td><strong>Yes (&lt;800 tokens/call)</strong></td><td>No</td><td>No</td><td>50k+ tokens/companyfacts</td></tr>
+      </tbody>
+    </table>
+  </div>
 
-<footer>
-Market Insight Global · operated by Open Agents · Aveiro District, Portugal<br>
-Independent data service. We are not affiliated with any exchange or government statistical office.<br>
-Contact: support@market-insight-global.com · Data derived from public sources (FRED, Yahoo Finance, RSS). Verify before trading decisions.<br>
-© 2026 Open Agents. All rights reserved.
-<p><a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> · <a href="mailto:support@market-insight-global.com">Support</a></p>
-<a href="https://serverdex.io/server/com-market-insight-global-mig-financial-data?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="Market Insight Global listed on Serverdex" width="123" height="40" loading="lazy"></a>
-</footer>
+  <footer>
+    <strong>Market Insight Global</strong> · operated by Evelaina MB (Open Agents) · Aveiro District, Portugal<br>
+    Independent financial data service. Not affiliated with the SEC, Federal Reserve, GLEIF, or any exchange.<br>
+    Data sourced from official SEC EDGAR, FRED/ALFRED, and GLEIF. Informational data and computed signals only, not investment advice.<br>
+    <p style="margin-top:8px">
+      <a href="/docs">API Docs</a> · <a href="/pricing">Pricing</a> · <a href="/tools/index">Guides &amp; Tools</a> ·
+      <a href="/terms">Terms</a> · <a href="/privacy">Privacy</a> ·
+      <a href="https://glama.ai/mcp/connectors/com.market-insight-global/mig-financial-data">Glama MCP Listing</a> ·
+      <a href="mailto:support@market-insight-global.com">Support</a>
+    </p>
+    <div class="footer-badges">
+      <a href="https://serverdex.io/server/com-market-insight-global-mig-financial-data?utm_source=badge"><img src="https://serverdex.io/brand/badge.svg" alt="Market Insight Global listed on Serverdex" width="123" height="40" loading="lazy"></a>
+      <span style="font-size:12px;color:var(--muted)">© 2026 Evelaina MB (Open Agents). All rights reserved.</span>
+    </div>
+  </footer>
 </main>
 
+<script>
+(() => {
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  const fmtUsd = (n) => {
+    if (n === null || n === undefined) return 'N/A';
+    const a = Math.abs(n);
+    if (a >= 1e9) return (n < 0 ? '-' : '') + '$' + (a / 1e9).toFixed(2) + 'B';
+    if (a >= 1e6) return (n < 0 ? '-' : '') + '$' + (a / 1e6).toFixed(1) + 'M';
+    if (a >= 1e3) return (n < 0 ? '-' : '') + '$' + (a / 1e3).toFixed(0) + 'k';
+    return '$' + Number(n).toLocaleString();
+  };
+
+  const tapeList = document.getElementById('tape-list');
+  const cohortBar = document.getElementById('cohort-bar');
+  const filterTabs = document.querySelectorAll('[data-filter]');
+  const tickerInput = document.getElementById('ticker-input');
+  const verdictOut = document.getElementById('verdict-out');
+  const verdictJson = document.getElementById('verdict-json');
+  let lastVerdict = null;
+
+  async function loadTape(filter) {
+    tapeList.innerHTML = '<div style="padding:14px;color:#4b5563;font-size:14px">Fetching live EDGAR signals...</div>';
+    try {
+      const r = await fetch('/public/alpha-tape?signal_type=' + encodeURIComponent(filter));
+      const j = await r.json();
+      const d = j.data || {};
+      const c = d.cohort_stats || {};
+      cohortBar.innerHTML =
+        '<span>Tracked 8-K red flags: <strong>' + esc(c.tracked_red_flag_8k_count ?? 0) + '</strong></span>' +
+        '<span>Friday after-close dumps: <strong>' + esc(c.friday_after_close_8k_count ?? 0) + '</strong></span>' +
+        '<span>Open-market buys (no 10b5-1): <strong>' + esc(c.tracked_open_market_buys ?? 0) + '</strong></span>' +
+        '<span>Updated: <strong>' + esc((d.last_refresh_utc || '').replace('T', ' ').slice(0, 16)) + ' UTC</strong></span>';
+      const sigs = d.signals || [];
+      if (!sigs.length) {
+        tapeList.innerHTML = '<div style="padding:14px;color:#4b5563;font-size:14px">No signals in this filter window yet. Try "All Signals" or inspect any ticker below.</div>';
+        return;
+      }
+      tapeList.innerHTML = sigs.map((s) => {
+        const isBuy = s.signal_type === 'cluster_buy' || s.signal_type === 'insider_buy';
+        const pillCls = isBuy ? 'pill-green' : 'pill-red';
+        const pillLbl = s.signal_type === 'cluster_buy' ? 'CLUSTER BUY' : (isBuy ? 'INSIDER BUY' : '8-K RED FLAG');
+        const friBadge = s.friday_after_close ? '<span class="pill pill-amber">FRI 4PM+</span>' : '';
+        const tk = s.ticker || ('CIK ' + s.cik.replace(/^0+/, ''));
+        return '<div class="tape-row">' +
+          '<div class="tk-col"><button type="button" class="tk-btn" data-inspect="' + esc(s.ticker || s.cik) + '">' + esc(tk) + '</button></div>' +
+          '<div><div style="font-weight:600;font-size:14px">' + esc(String(s.headline || '').replace(/\s*\[Friday after-close\]/i, '')) + '</div>' +
+          '<div class="tape-meta"><span>' + esc(s.company_name) + '</span><span>Form ' + esc(s.form) + '</span><span>' + esc(s.filed_date) + '</span>' +
+          '<a href="' + esc(s.filing_url) + '" target="_blank" rel="noopener" style="color:var(--accent)">SEC filing</a></div></div>' +
+          '<div class="tape-right"><div style="display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end"><span class="pill ' + pillCls + '">' + pillLbl + '</span>' + friBadge + '</div>' +
+          '<span class="score-box">Score ' + esc(s.score) + '/100</span></div></div>';
+      }).join('');
+      tapeList.querySelectorAll('[data-inspect]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          tickerInput.value = btn.dataset.inspect;
+          loadVerdict(btn.dataset.inspect);
+          verdictOut.scrollIntoView({behavior: 'smooth', block: 'nearest'});
+        });
+      });
+    } catch (e) {
+      tapeList.innerHTML = '<div style="padding:14px;color:#b91c1c;font-size:14px">Could not load live tape. Retry in a moment.</div>';
+    }
+  }
+
+  async function loadVerdict(raw) {
+    const tk = (raw || 'NVDA').trim().toUpperCase();
+    verdictOut.innerHTML = '<div style="color:#4b5563;font-size:14px">Checking live SEC EDGAR Form 4, 8-K, and XBRL facts for <strong>' + esc(tk) + '</strong>...</div>';
+    try {
+      const r = await fetch('/public/ticker-verdict?issuer=' + encodeURIComponent(tk));
+      const j = await r.json();
+      if (!r.ok) {
+        verdictOut.innerHTML = '<div style="color:#b91c1c;font-size:14px">' + esc((j.detail && j.detail.message) || 'Ticker not found.') + '</div>';
+        return;
+      }
+      const v = j.data;
+      lastVerdict = v;
+      verdictJson.querySelector('code').textContent = JSON.stringify(v, null, 2);
+      const badgeMap = {
+        'BULLISH_CATALYST': ['pill-green', 'BULLISH CATALYST'],
+        'RED_FLAG_ALERT': ['pill-red', 'RED FLAG ALERT'],
+        'MIXED_SIGNALS': ['pill-amber', 'MIXED SIGNALS'],
+        'WATCH_CLOSELY': ['pill-amber', 'WATCH CLOSELY'],
+        'NEUTRAL': ['pill-slate', 'NEUTRAL']
+      };
+      const [bCls, bLbl] = badgeMap[v.verdict] || ['pill-slate', v.verdict];
+      const xf = v.xbrl_forensics || {};
+      const rev = xf.revenue;
+      const ni = xf.net_income;
+      const ins = v.insider_summary_90d || {};
+      const allFlags = [];
+      (v.red_flags_8k_90d || []).forEach((f) => allFlags.push('8-K (' + f.filed_date + '): ' + f.headline + ': <a href="' + esc(f.filing_url) + '" target="_blank" rel="noopener">filing</a>'));
+      (xf.flags || []).forEach((f) => allFlags.push('XBRL (' + f.flag + '): ' + f.detail));
+      (ins.top_buys || []).forEach((b) => allFlags.push('Insider Buy (' + b.tx_date + '): ' + b.owner_role + ' bought ' + fmtUsd(b.usd_value)));
+      verdictOut.innerHTML =
+        '<div class="v-top"><div><strong style="font-size:17px">' + esc(v.ticker || v.cik) + '</strong> <span style="color:#4b5563;font-size:14px">' + esc(v.company_name) + ' (CIK ' + esc(v.cik) + ')</span></div>' +
+        '<span class="pill ' + bCls + '">' + esc(bLbl) + '</span></div>' +
+        '<div class="v-grid">' +
+          '<div class="v-stat"><div class="v-stat-lbl">90d Open-Market Buys</div><div class="v-stat-val">' + esc(fmtUsd(ins.open_market_buys_usd || 0)) + ' (' + esc(ins.open_market_buys_count || 0) + ')</div></div>' +
+          '<div class="v-stat"><div class="v-stat-lbl">Red Flags Detected</div><div class="v-stat-val">' + esc(v.red_flag_count) + '</div></div>' +
+          '<div class="v-stat"><div class="v-stat-lbl">Revenue YoY (' + esc(rev ? rev.period_kind : 'N/A') + ')</div><div class="v-stat-val">' + esc(rev && rev.yoy_pct !== null ? (rev.yoy_pct >= 0 ? '+' : '') + rev.yoy_pct + '%' : 'N/A') + '</div></div>' +
+          '<div class="v-stat"><div class="v-stat-lbl">Net Income (' + esc(ni ? ni.current_end : 'N/A') + ')</div><div class="v-stat-val">' + esc(ni ? fmtUsd(ni.current_usd) : 'N/A') + '</div></div>' +
+        '</div>' +
+        (allFlags.length ? '<ul class="v-flags">' + allFlags.map((x) => '<li>' + x + '</li>').join('') + '</ul>' : '<p style="font-size:13px;color:#4b5563;margin-top:10px">No material 8-K red flags or XBRL working-capital divergences detected in the latest filing window.</p>');
+    } catch (e) {
+      verdictOut.innerHTML = '<div style="color:#b91c1c;font-size:14px">Could not fetch ticker verdict right now.</div>';
+    }
+  }
+
+  filterTabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      filterTabs.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+      loadTape(btn.dataset.filter);
+    });
+  });
+
+  document.getElementById('verdict-form').addEventListener('submit', (e) => {
+    e.preventDefault();
+    loadVerdict(tickerInput.value);
+  });
+  document.querySelectorAll('.q-tk').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      tickerInput.value = btn.dataset.tk;
+      loadVerdict(btn.dataset.tk);
+    });
+  });
+  document.getElementById('toggle-json').addEventListener('click', () => {
+    verdictJson.hidden = !verdictJson.hidden;
+  });
+
+  const SNIPPETS = {
+    'claude-code': {
+      code: 'claude mcp add --transport http mig https://market-insight-global.com/mcp',
+      note: 'Works keyless for 15 read-only calls/day. Add --header "Authorization: Bearer YOUR_KEY" for 500+/mo calls and saved watches.'
+    },
+    'cursor': {
+      code: '{\n  "mcpServers": {\n    "mig": {\n      "url": "https://market-insight-global.com/mcp"\n    }\n  }\n}',
+      note: 'Paste into .cursor/mcp.json (or ~/.cursor/mcp.json). Add "headers": {"Authorization": "Bearer ${env:MIG_API_KEY}"} when upgrading.'
+    },
+    'claude-desktop': {
+      code: '{\n  "mcpServers": {\n    "mig": {\n      "command": "npx",\n      "args": ["-y", "mcp-remote", "https://market-insight-global.com/mcp"]\n    }\n  }\n}',
+      note: 'Paste into claude_desktop_config.json and restart Claude Desktop. Works keyless immediately.'
+    },
+    'curl': {
+      code: 'curl -s https://market-insight-global.com/mcp \\\n  -H "Content-Type: application/json" \\\n  -d \'{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"mig_ticker_verdict","arguments":{"issuer":"NVDA"}}}\'',
+      note: 'Run directly in your terminal right now with zero API key.'
+    }
+  };
+  const mcpPre = document.getElementById('mcp-snippet').querySelector('code');
+  const mcpNote = document.getElementById('mcp-note');
+  const mcpTabs = document.querySelectorAll('.mcp-tab');
+  mcpTabs.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      mcpTabs.forEach((b) => b.setAttribute('aria-selected', String(b === btn)));
+      const s = SNIPPETS[btn.dataset.client];
+      mcpPre.textContent = s.code;
+      mcpNote.textContent = s.note;
+    });
+  });
+  document.getElementById('copy-mcp').addEventListener('click', async () => {
+    try {
+      await navigator.clipboard.writeText(mcpPre.textContent);
+      document.getElementById('copy-mcp').textContent = 'Copied';
+      setTimeout(() => { document.getElementById('copy-mcp').textContent = 'Copy snippet'; }, 1500);
+    } catch (_) {}
+  });
+
+  loadTape('all');
+  loadVerdict('NVDA');
+})();
+</script>
 </body>
 </html>

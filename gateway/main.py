@@ -32,7 +32,7 @@ ADMIN_PASS = os.environ.get("MIG_ADMIN_PASS", "")
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 VIEWS = Environment(loader=FileSystemLoader(STATIC_DIR / "templates"), autoescape=select_autoescape(("html",)))
 
-app = FastAPI(title="Market Insight Global — Data API", version="1.0.0", docs_url="/api-docs")
+app = FastAPI(title="Market Insight Global — Data API", version="2.0.0", docs_url="/api-docs")
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
     expose_headers=["Retry-After", "X-Quota-Reset-At"],
@@ -289,7 +289,7 @@ async def pay_confirmation(tier: str, request: Request):
         os.environ.get("STRIPE_SECRET_KEY", ""), "mig", tier,
         f"Market Insight Global {PLAN_NAMES[tier]}", f"€{PUBLIC_PLANS[tier]['price_eur']} per month", "/pricing",
         upgrade=request.url.path.endswith("/upgrade"),
-        terms=paid_catalog.checkout_terms(tier),
+        terms=paid_catalog.checkout_terms(tier, "mig"),
     )
 
 
@@ -309,7 +309,7 @@ async def pay_submit(tier: str, request: Request):
     upgrade = request.url.path.endswith("/upgrade")
     ref, owner, expiry = await checkout_action.form_intent(
         request, ORIGIN, os.environ.get("STRIPE_SECRET_KEY", ""), "mig", tier, upgrade=upgrade,
-        terms=paid_catalog.checkout_terms(tier),
+        terms=paid_catalog.checkout_terms(tier, "mig"),
     )
     principal = None
     if owner is not None:
@@ -458,44 +458,22 @@ from _shared_mirror import sec_earnings
 from _shared_mirror import fred_revision, fred_vintage, sec_watch
 
 _MCP_TOOL_TABLE = [
-    {"name": 'mig_snapshot', "description": 'Market snapshot for SPY, QQQ and BTC-EUR (no arguments).', "method": 'GET', "path": '/v1/markets/snapshot',
-     "schema": {'type': 'object'}, "body": None},
-    {"name": "mig_sec_watch_register", "description": sec_watch.REGISTER, "method": "POST",
-     "path": "/v1/sec/watch/register", "schema": sec_watch.schema(sec_watch.RegisterRequest), "body": True},
-    {"name": "mig_sec_watch_check", "description": sec_watch.CHECK, "method": "POST",
-     "path": "/v1/sec/watch/check", "schema": sec_watch.schema(sec_watch.WatchRequest), "body": True},
-    {"name": "mig_sec_watch_replay", "description": sec_watch.REPLAY, "method": "POST",
-     "path": "/v1/sec/watch/replay", "schema": sec_watch.schema(sec_watch.ReplayRequest), "body": True},
-    {"name": "mig_sec_watch_delete", "description": sec_watch.DELETE, "method": "POST",
-     "path": "/v1/sec/watch/delete", "schema": sec_watch.schema(sec_watch.WatchRequest), "body": True},
-    {"name": "mig_fred_vintage", "description": fred_vintage.DESCRIPTION, "method": "POST",
-     "path": "/v1/macro/fred-vintage", "schema": fred_vintage.SCHEMA, "body": True},
-    {"name": "mig_fred_revision_compare", "description": fred_revision.DESCRIPTION, "method": "POST",
-     "path": "/v1/macro/fred-vintage/compare", "schema": fred_revision.SCHEMA, "body": True},
-    {"name": "mig_sec_earnings_compare", "description": sec_earnings.DESCRIPTION, "method": "POST",
-     "path": "/v1/sec/earnings/compare", "schema": sec_earnings.SCHEMA, "body": True},
-    {"name": "mig_sec_fact_packet", "description": sec_fact_changes.PACKET_DESCRIPTION, "method": "POST",
-     "path": "/v1/sec/facts/packet", "schema": sec_fact_changes.PACKET_SCHEMA, "body": True},
-    {"name": 'mig_fred', "description": 'FRED macro time series (e.g. GDP, UNRATE, FEDFUNDS)', "method": 'GET', "path": '/v1/macro/series?dataset={dataset}',
-     "schema": {'type': 'object', 'properties': {'series_id': {'type': 'string', 'default': 'GDP'}}}, "body": None},
-    {"name": "mig_insider_transactions", "description": sec_insiders.DESCRIPTION, "method": "POST",
-     "path": "/v1/sec/insider-transactions", "schema": sec_insiders.SCHEMA, "body": True},
-    {"name":"mig_lei_lookup","description":lei_lookup.DESCRIPTION,"method":"POST",
-     "path":"/v1/entities/lei","schema":lei_lookup.SCHEMA,"body":True},
-    {"name":"mig_lei_parents","description":lei_parents.DESCRIPTION,"method":"POST",
-     "path":"/v1/entities/lei/parents","schema":lei_parents.SCHEMA,"body":True},
-    {"name":"mig_lei_candidates","description":lei_candidates.DESCRIPTION,"method":"POST",
-     "path":"/v1/entities/lei/candidates","schema":lei_candidates.SCHEMA,"body":True},
-    {"name":"mig_insider_updates","description":edgar_batch.UPDATES_DESCRIPTION,"method":"POST",
-     "path":"/v1/sec/insider-transactions/updates","schema":edgar_batch.UPDATES_SCHEMA,"body":True},
-    {"name":"mig_8k_updates","description":sec_8k.DESCRIPTION,"method":"POST",
-     "path":"/v1/sec/8k/updates","schema":sec_8k.SCHEMA,"body":True},
-    {"name":"mig_sec_updates","description":sec_updates.DESCRIPTION,"method":"POST",
-     "path":"/v1/sec/updates","schema":sec_updates.SCHEMA,"body":True},
-    {"name":"mig_sec_fact_compare","description":sec_fact_changes.DESCRIPTION,"method":"POST",
-     "path":"/v1/sec/facts/compare","schema":sec_fact_changes.SCHEMA,"body":True},
-    {"name":"mig_13f_compare","description":edgar_batch.HOLDINGS_DESCRIPTION,"method":"POST",
-     "path":"/v1/sec/13f/compare","schema":edgar_batch.HOLDINGS_SCHEMA,"body":True},
+    {"name": "mig_alpha_tape", "description": "Read the live daily SEC Alpha Tape: open-market Form 4 cluster buys (10b5-1 stripped, scored 0-100) and 8-K structural red flags (4.01, 4.02, 5.02 departures, Friday after-close).", "method": "GET", "path": "/v1/alpha/tape?signal_type={signal_type}&min_score={min_score}&limit={limit}",
+     "schema": {"type": "object", "properties": {"signal_type": {"type": "string", "enum": ["all", "cluster_buy", "red_flag_8k"], "default": "all"}, "min_score": {"type": "integer", "minimum": 0, "maximum": 100, "default": 0}, "limit": {"type": "integer", "minimum": 1, "maximum": 50, "default": 15}}}, "body": None},
+    {"name": "mig_ticker_verdict", "description": "Compact (<800 token) SEC catalyst and red-flag verdict for any US ticker or CIK combining 90d Form 4 conviction, 8-K red flags, and XBRL forensic checks.", "method": "GET", "path": "/v1/alpha/verdict/{issuer}",
+     "schema": {"type": "object", "properties": {"issuer": {"type": "string"}}, "required": ["issuer"]}, "body": None},
+    {"name": "mig_insider_trades", "description": sec_insiders.DESCRIPTION, "method": "POST", "path": "/v1/sec/insider-transactions",
+     "schema": {"type": "object", "properties": {"issuer": {"type": "string"}, "limit": {"type": "integer", "default": 5}}, "required": ["issuer"]}, "body": True},
+    {"name": "mig_financials_diff", "description": "Universal SEC XBRL YoY financials and forensic accounting anomaly checks (cash flow divergence, receivables bloat, inventory buildup) for any US public ticker or CIK.", "method": "GET", "path": "/v1/alpha/financials-diff/{issuer}",
+     "schema": {"type": "object", "properties": {"issuer": {"type": "string"}}, "required": ["issuer"]}, "body": None},
+    {"name": "mig_institutional_diff", "description": edgar_batch.HOLDINGS_DESCRIPTION, "method": "POST", "path": "/v1/sec/13f/compare",
+     "schema": edgar_batch.HOLDINGS_SCHEMA, "body": True},
+    {"name": "mig_company_resolve", "description": "Resolve a company legal name to GLEIF LEI candidates, or look up an exact 20-char LEI with Level 2 direct and ultimate accounting parent links.", "method": "POST", "path": "/v1/alpha/company-resolve",
+     "schema": {"type": "object", "properties": {"lei": {"type": "string"}, "legal_name": {"type": "string"}, "jurisdiction": {"type": "string"}, "include_parents": {"type": "boolean", "default": True}}}, "body": True},
+    {"name": "mig_macro_revisions", "description": "Query FRED macro series, US Treasury yield curve inversion flags, or compare two ALFRED quarterly US GDP vintages to eliminate look-ahead bias.", "method": "POST", "path": "/v1/alpha/macro-revisions",
+     "schema": {"type": "object", "properties": {"mode": {"type": "string", "enum": ["series", "yield_curve", "gdp_revisions"], "default": "yield_curve"}, "series_id": {"type": "string", "default": "GDP"}, "earlier_as_of": {"type": "string"}, "later_as_of": {"type": "string"}, "observation_start": {"type": "string"}, "observation_end": {"type": "string"}}}, "body": True},
+    {"name": "mig_watch", "description": "Create, poll, replay by cursor, or delete a persistent SEC Form 4 and 8-K issuer watchlist (requires API key).", "method": "POST", "path": "/v1/alpha/watch",
+     "schema": {"type": "object", "properties": {"action": {"type": "string", "enum": ["register", "check", "replay", "delete"]}, "issuers": {"type": "array", "items": {"type": "string"}}, "watch_id": {"type": "string"}, "cursor": {"type": "integer"}, "limit": {"type": "integer", "default": 20}}, "required": ["action"]}, "body": True},
 ]
 
 def _mcp_handler(tool, args, caller_key):
@@ -504,15 +482,6 @@ def _mcp_handler(tool, args, caller_key):
     for k, spec_ in props.items():
         if k not in filled and isinstance(spec_, dict) and "default" in spec_:
             filled[k] = spec_["default"]
-    if tool["name"] == "mig_fred":
-        value = filled.get("series_id")
-        if not isinstance(value, str):
-            raise ValueError("series_id must be a string")
-        requested = value.strip().upper()
-        dataset = next((name for name, series in pd.FRED_SERIES.items() if series == requested), requested)
-        if dataset not in pd.FRED_SERIES:
-            raise ValueError("unsupported series_id. Use GDP, UNRATE, FEDFUNDS, or CPIAUCSL")
-        filled["dataset"] = dataset
     path = format_tool_path(tool["path"], filled)
     out = _proxy(f"http://127.0.0.1:{_MCP_PORT}", path, token=caller_key,
                  payload=filled if tool["body"] else None, internal_mcp_tag=mig_traffic_stats.INTERNAL_TAG)
@@ -521,7 +490,7 @@ def _mcp_handler(tool, args, caller_key):
 _build_tools = [{"name": t["name"], "description": t["description"], "inputSchema": t["schema"],
                  "caller_bound": True, "handler": (lambda arguments, caller_key, t=t: _mcp_handler(t, arguments, caller_key))} for t in _MCP_TOOL_TABLE]
 _build_tools.append({
-    "name": "mig_quota_status", "description": monthly_quota.DESCRIPTION, "inputSchema": monthly_quota.SCHEMA,
+    "name": "mig_account_status", "description": monthly_quota.DESCRIPTION, "inputSchema": monthly_quota.SCHEMA,
     "caller_bound": True,
     "handler": lambda arguments, caller_key: monthly_quota.receipt(
         arguments, caller_key, DB.verified_keys, TIERS, limit_for=mig_monthly_quota.effective_limit,
@@ -872,3 +841,208 @@ async def sec_fact_packet(request: Request, body: SecFactPacketRequest, authpair
     ))
     request.state.mig_key = row
     return ok(result)
+
+
+# ---- Move 2: SEC Catalyst & Red-Flag Alpha Tape + Universal XBRL Forensics ----
+import alpha_engine
+from collections import deque as _alpha_deque
+import threading as _alpha_threading
+import time as _alpha_time
+import anon_mcp_trial as _anon_trial
+
+_PUB_RL_LOCK = _alpha_threading.Lock()
+_PUB_RL_BUCKETS: dict[str, _alpha_deque] = {}
+
+
+def _public_rate_check(request: Request, bucket: str, max_per_min: int) -> None:
+    ip = _anon_trial.client_ip(request)
+    key = f"{bucket}:{ip}"
+    now = _alpha_time.monotonic()
+    with _PUB_RL_LOCK:
+        if len(_PUB_RL_BUCKETS) > 2048:
+            stale = [k for k, dq in _PUB_RL_BUCKETS.items() if not dq or now - dq[-1] > 60.0]
+            for k in stale:
+                _PUB_RL_BUCKETS.pop(k, None)
+        dq = _PUB_RL_BUCKETS.setdefault(key, _alpha_deque())
+        while dq and now - dq[0] > 60.0:
+            dq.popleft()
+        if len(dq) >= max_per_min:
+            raise HTTPException(429, detail={"error": "rate_limited", "retry_after_seconds": 60})
+        dq.append(now)
+
+
+@app.get("/public/alpha-tape", include_in_schema=False)
+async def public_alpha_tape(request: Request, signal_type: str = "all"):
+    _public_rate_check(request, "tape", 30)
+    if signal_type not in ("all", "cluster_buy", "red_flag_8k"):
+        signal_type = "all"
+    data = await asyncio.to_thread(alpha_engine.get_alpha_tape, signal_type=signal_type, limit=8)
+    return JSONResponse({"ok": True, "data": data}, headers={"Cache-Control": "public, max-age=120"})
+
+
+@app.get("/public/ticker-verdict", include_in_schema=False)
+async def public_ticker_verdict(request: Request, issuer: str = "NVDA"):
+    _public_rate_check(request, "verdict", 12)
+    if alpha_engine.resolve_issuer_local(issuer) is None:
+        raise HTTPException(404, detail={"error": "unknown_ticker", "message": "Enter a valid US stock ticker (e.g. NVDA, AAPL, MSFT) or 10-digit SEC CIK."})
+    try:
+        data = await asyncio.to_thread(alpha_engine.compute_ticker_verdict, issuer, public_mode=True)
+    except RuntimeError:
+        raise HTTPException(429, detail={"error": "busy", "message": "Live SEC lookup budget reached for this minute. Try NVDA or AAPL, or retry shortly."}) from None
+    except Exception:
+        raise HTTPException(503, detail={"error": "sec_unavailable", "message": "SEC EDGAR is temporarily unavailable."}) from None
+    return JSONResponse({"ok": True, "data": data}, headers={"Cache-Control": "public, max-age=300"})
+
+
+@app.get("/v1/alpha/tape")
+async def v1_alpha_tape(request: Request, signal_type: str = "all", min_score: int = 0, limit: int = 15,
+                        authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    if signal_type not in ("all", "cluster_buy", "red_flag_8k"):
+        raise HTTPException(422, detail={"error": "invalid_signal_type"})
+    cap = 15 if row["tier"] == "free" else 100
+    data = await asyncio.to_thread(alpha_engine.get_alpha_tape, signal_type=signal_type, min_score=min_score, limit=min(limit, cap))
+    request.state.mig_key = row
+    return ok(data)
+
+
+@app.get("/v1/alpha/verdict/{issuer}")
+async def v1_alpha_verdict(request: Request, issuer: str, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    if alpha_engine.resolve_issuer_local(issuer) is None:
+        raise HTTPException(404, detail={"error": "unknown_issuer", "message": "Ticker or CIK not found in SEC directory."})
+    try:
+        data = await asyncio.to_thread(alpha_engine.compute_ticker_verdict, issuer, public_mode=False)
+    except Exception:
+        raise HTTPException(503, detail={"error": "sec_unavailable"}) from None
+    request.state.mig_key = row
+    return ok(data)
+
+
+@app.get("/v1/alpha/financials-diff/{issuer}")
+async def v1_alpha_financials_diff(request: Request, issuer: str, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    resolved = alpha_engine.resolve_issuer_local(issuer)
+    if resolved is None:
+        raise HTTPException(404, detail={"error": "unknown_issuer", "message": "Ticker or CIK not found in SEC directory."})
+    try:
+        sub = await asyncio.to_thread(alpha_engine._sec_get_json, f"https://data.sec.gov/submissions/CIK{resolved['cik']}.json", cache_ttl=900)
+        sic = str(sub.get("sic") or "")
+        data = await asyncio.to_thread(alpha_engine.compute_xbrl_forensics, resolved["cik"], sic=sic)
+        data["ticker"] = resolved.get("ticker")
+        data["disclaimer"] = alpha_engine.DISCLAIMER
+    except Exception:
+        raise HTTPException(503, detail={"error": "sec_unavailable"}) from None
+    request.state.mig_key = row
+    return ok(data)
+
+
+class AlphaCompanyResolveRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    lei: str | None = Field(default=None, min_length=20, max_length=20)
+    legal_name: str | None = Field(default=None, min_length=2, max_length=120)
+    jurisdiction: str | None = Field(default=None, min_length=2, max_length=8)
+    include_parents: bool = True
+
+
+@app.post("/v1/alpha/company-resolve")
+async def v1_alpha_company_resolve(request: Request, body: AlphaCompanyResolveRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    if not body.lei and not body.legal_name:
+        raise HTTPException(422, detail={"error": "provide_lei_or_legal_name"})
+    try:
+        if body.lei:
+            entity = await lei_lookup.lookup(body.lei)
+            out = {"mode": "exact_lei", "entity": entity}
+            if body.include_parents:
+                try:
+                    out["parents"] = await lei_parents.lookup(body.lei)
+                except Exception:
+                    out["parents"] = None
+        else:
+            out = {"mode": "candidates", "results": await lei_candidates.search(body.legal_name, body.jurisdiction)}
+    except ValueError as e:
+        raise HTTPException(400, detail=str(e)) from None
+    except Exception:
+        raise HTTPException(503, detail={"error": "gleif_unavailable"}) from None
+    request.state.mig_key = row
+    return ok(out)
+
+
+class AlphaMacroRevisionsRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    mode: str = Field(default="yield_curve", pattern="^(series|yield_curve|gdp_revisions)$")
+    series_id: str = Field(default="GDP", min_length=1, max_length=24)
+    earlier_as_of: str | None = None
+    later_as_of: str | None = None
+    observation_start: str | None = None
+    observation_end: str | None = None
+
+
+@app.post("/v1/alpha/macro-revisions")
+async def v1_alpha_macro_revisions(request: Request, body: AlphaMacroRevisionsRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    tier_row = TIERS[row["tier"]]
+    ttl = tier_row["max_freshness_min"] * 60
+    if body.mode == "yield_curve":
+        data = await pd.yield_curve("US", ttl_seconds=ttl)
+    elif body.mode == "series":
+        req_id = body.series_id.strip().upper()
+        dataset = next((name for name, series in pd.FRED_SERIES.items() if series == req_id), req_id)
+        if dataset not in pd.FRED_SERIES:
+            raise HTTPException(422, detail={"error": "unsupported_series", "supported": list(pd.FRED_SERIES)})
+        limit = 24 if row["tier"] == "free" else 240
+        data = await pd.macro_series(dataset, limit, ttl_seconds=86400 if row["tier"] == "free" else ttl)
+    else:
+        if not (body.earlier_as_of and body.later_as_of and body.observation_start and body.observation_end):
+            raise HTTPException(422, detail={"error": "gdp_revisions_requires_dates"})
+        try:
+            data = await fred_revision.compare(
+                body.earlier_as_of, body.later_as_of, body.observation_start, body.observation_end, series_id="GDP",
+            )
+        except ValueError as e:
+            raise HTTPException(400, detail=str(e)) from None
+        except Exception:
+            raise HTTPException(503, detail={"error": "alfred_unavailable"}) from None
+    request.state.mig_key = row
+    return ok(data)
+
+
+class AlphaWatchRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    action: str = Field(pattern="^(register|check|replay|delete)$")
+    issuers: list[str] | None = None
+    watch_id: str | None = None
+    cursor: int | None = None
+    limit: int = Field(default=20, ge=1, le=50)
+
+
+@app.post("/v1/alpha/watch")
+async def v1_alpha_watch(request: Request, body: AlphaWatchRequest, authpair: tuple = Depends(auth)):
+    row, _ = authpair
+    owner = row["key_hash"]
+    try:
+        if body.action == "register":
+            if not body.issuers:
+                raise HTTPException(422, detail={"error": "issuers_required"})
+            res = await _sec_watches.register(owner, body.issuers)
+        elif body.action == "check":
+            if not body.watch_id:
+                raise HTTPException(422, detail={"error": "watch_id_required"})
+            res = await _sec_watches.check(owner, body.watch_id, _edgar)
+        elif body.action == "replay":
+            if not body.watch_id:
+                raise HTTPException(422, detail={"error": "watch_id_required"})
+            res = _sec_watches.replay(owner, body.watch_id, cursor=body.cursor, limit=body.limit)
+        else:
+            if not body.watch_id:
+                raise HTTPException(422, detail={"error": "watch_id_required"})
+            res = _sec_watches.delete(owner, body.watch_id)
+    except ValueError as e:
+        raise HTTPException(400, detail=str(e)) from None
+    except KeyError:
+        raise HTTPException(404, detail={"error": "watch_not_found"}) from None
+    except Exception:
+        raise HTTPException(503, detail={"error": "watch_unavailable"}) from None
+    request.state.mig_key = row
+    return ok(res)
