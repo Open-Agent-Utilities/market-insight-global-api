@@ -450,7 +450,7 @@ from _shared_mirror import monthly_quota
 
 
 _MCP_PORT = 8801
-_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '1.13.7', 'FRED, market snapshots, GLEIF legal entity search, lookup, and accounting-parent evidence, SEC filings, and SEC quarterly fact comparisons. SEC fact packets, saved issuer watches, and GDP vintage revision comparisons.')
+_MCP_NAME, _MCP_VER, _MCP_DESC = ('mig-financial-data', '2.0.0', 'Real-time SEC Catalyst & Red-Flag Alpha Tape API and MCP server. Ranks open-market Form 4 insider buys (stripping 10b5-1 sales and grants), 8-K structural red flags (auditor resignations, restatements, C-suite departures, Friday 4PM+ ET drops), and universal YoY XBRL earnings-quality forensics across 10,331 US tickers. Keyless trial: 15 free read-only MCP calls/IP/UTC day.')
 
 from _shared_mirror import sec_insiders, edgar_batch, lei_lookup, lei_candidates, lei_parents, sec_8k, sec_updates, sec_fact_changes
 from _shared_mirror import sec_earnings
