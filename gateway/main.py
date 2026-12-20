@@ -16,6 +16,10 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import sys as _oa_sys
+if "/home/hermes/apps/_shared" not in _oa_sys.path:
+    _oa_sys.path.insert(0, "/home/hermes/apps/_shared")
+import rapidapi_auth, openapi_polish
 from fastapi import Depends, FastAPI, Header, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response, HTMLResponse, JSONResponse, PlainTextResponse, RedirectResponse
@@ -32,7 +36,7 @@ ADMIN_PASS = os.environ.get("MIG_ADMIN_PASS", "")
 STATIC_DIR = Path(__file__).resolve().parents[1] / "static"
 VIEWS = Environment(loader=FileSystemLoader(STATIC_DIR / "templates"), autoescape=select_autoescape(("html",)))
 
-app = FastAPI(title="Market Insight Global — Data API", version="2.0.0", docs_url="/api-docs")
+app = FastAPI(title="Market Insight Global Data API", version="2.0.0", docs_url="/api-docs")
 app.add_middleware(
     CORSMiddleware, allow_origins=["*"], allow_methods=["GET", "POST"], allow_headers=["*"],
     expose_headers=["Retry-After", "X-Quota-Reset-At"],
@@ -82,6 +86,9 @@ data_dir.mkdir(parents=True, exist_ok=True)
 async def auth(
     request: Request, authorization: str | None = Header(default=None),
 ) -> tuple[object, str]:
+    rapid = rapidapi_auth.authenticate_rapidapi(request, "mig", valid_tiers=("starter", "builder", "pro"))
+    if rapid is not None:
+        return rapid, "rapidapi"
     if not authorization or not authorization.lower().startswith("bearer "):
         raise HTTPException(
             status_code=401,
@@ -1046,3 +1053,6 @@ async def v1_alpha_watch(request: Request, body: AlphaWatchRequest, authpair: tu
         raise HTTPException(503, detail={"error": "watch_unavailable"}) from None
     request.state.mig_key = row
     return ok(res)
+
+
+openapi_polish.polish_openapi(app, server_url="https://market-insight-global.com", title="Market Insight Global Data API", version="2.0.0")
